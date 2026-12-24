@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#071a2b">
+<meta name="description" content="A realistic home run simulator. Enter the exit velocity and launch angle from the broadcast and see where the ball lands in any big-league park, with live weather.">
+<title>Home Run</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #071a2b; --panel: #0c2438; --panel2: #123049; --line: #234760;
+    --text: #eef5f8; --muted: #9bb6c6; --teal: #35c4b2; --amber: #ffc24b; --red: #ff7a6b;
+    --num: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+  body {
+    font: 15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-text-size-adjust: 100%;
+    display: grid; grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: 100%;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+  /* ---- Field side ---- */
+  #left { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  #stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #06121f; }
+  #field { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+  #board {
+    position: absolute; left: 14px; top: 14px; pointer-events: none; max-width: calc(100% - 28px);
+    background: rgba(7, 26, 43, .88); border: 1px solid var(--line); border-radius: 6px; padding: 10px 16px 10px;
+  }
+  #board .dist { font: 700 60px/1 var(--num); font-variant-numeric: tabular-nums; }
+  #board .dist small { font-size: 22px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+  #verdict { font-weight: 600; font-size: 16px; margin-top: 2px; }
+  #verdict.hr { color: var(--amber); } #verdict.foul { color: var(--red); }
+  #board dl { display: flex; gap: 18px; margin: 8px 0 0; }
+  #board dt { font-size: 12px; color: var(--muted); } #board dd { margin: 0; font: 600 18px/1.2 var(--num); font-variant-numeric: tabular-nums; }
+  #views { position: absolute; right: 12px; top: 12px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .chip { background: rgba(7, 26, 43, .88); border: 1px solid var(--line); border-radius: 5px; padding: 6px 11px; font-size: 14px; min-height: 34px; }
+  .chip:hover { background: var(--panel2); }
+  .chip[aria-pressed="true"] { background: var(--teal); border-color: var(--teal); color: #04201d; font-weight: 600; }
+  #hint { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; color: #d5e4ec; font-size: 14px; pointer-events: none; text-shadow: 0 1px 3px #000; }
+  #profileWrap { height: 150px; border-top: 1px solid var(--line); background: var(--bg); }
+  #profile { width: 100%; height: 100%; display: block; }
+  #status { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 5px 14px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+
+  /* ---- Controls side ---- */
+  #side { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
+  #side header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 8px; }
+  h1 { font: 700 26px/1 var(--num); margin: 0; }
+  .icons { display: flex; gap: 6px; }
+  .icons button { background: none; border: 1px solid var(--line); border-radius: 5px; min-width: 36px; height: 36px; padding: 0 9px; font-size: 14px; }
+  .icons button:hover { background: var(--panel2); }
+  #tabs { display: flex; padding: 0 10px; border-bottom: 1px solid var(--line); }
+  #tabs button { flex: 1; background: none; border: 0; border-bottom: 3px solid transparent; padding: 9px 2px; color: var(--muted); font-size: 14.5px; white-space: nowrap; }
+  #tabs button[aria-selected="true"] { color: var(--text); border-color: var(--teal); font-weight: 600; }
+  .pane { flex: 1; overflow-y: auto; padding: 14px 16px 20px; min-height: 0; }
+  .fieldrow { margin-bottom: 13px; }
+  .lab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .lab label { font-weight: 600; } .lab .hintx { color: var(--muted); font-size: 13px; }
+  .numin { display: inline-flex; align-items: baseline; gap: 5px; color: var(--muted); font-size: 13px; }
+  .numin input { width: 78px; text-align: right; font: 600 20px/1.2 var(--num); font-variant-numeric: tabular-nums; }
+  input[type=number], input[type=datetime-local], select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; min-height: 36px; }
+  input[type=datetime-local] { color-scheme: dark; }
+  select { width: 100%; }
+  input[type=range] { width: 100%; accent-color: var(--teal); height: 28px; margin: 0; display: block; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+  .seg button { flex: 1; background: var(--bg); border: 0; padding: 7px 6px; min-height: 36px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--teal); color: #04201d; font-weight: 600; }
+  #swing { width: 100%; background: var(--amber); color: #2a1c00; border: 0; border-radius: 6px; font: 700 21px/1 var(--num); padding: 15px; }
+  #swing:hover { background: #ffd173; }
+  #swingBar { padding: 10px 16px 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 7px 12px; min-height: 36px; }
+  .btn:hover { background: #1a3f5e; } .btn:disabled { opacity: .55; cursor: default; }
+  .check { display: flex; gap: 8px; align-items: center; min-height: 32px; } .check input { width: 18px; height: 18px; accent-color: var(--teal); flex: none; }
+  h2 { font-size: 16px; margin: 20px 0 8px; } h2:first-child { margin-top: 0; }
+  p { margin: 0 0 10px; } .soft { color: var(--muted); font-size: 14px; }
+  .tv { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin-top: 4px; }
+  .tv output { display: block; margin-top: 6px; }
+  .big { font: 700 24px/1.1 var(--num); font-variant-numeric: tabular-nums; }
+  .parks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+  .parks button { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 6px 0; font-size: 13px; color: var(--muted); }
+  .parks button.out { background: #4a3a10; border-color: #8a6a1d; color: #ffe2a3; font-weight: 600; }
+  .parks button[aria-current="true"] { outline: 2px solid var(--text); outline-offset: -1px; }
+  .bars { display: grid; grid-template-columns: auto 1fr 62px; gap: 5px 10px; align-items: center; font-size: 14px; }
+  .bars .track { position: relative; height: 14px; background: linear-gradient(var(--line), var(--line)) 50% 0 / 1px 100% no-repeat; }
+  .bars .track i { position: absolute; top: 1px; bottom: 1px; border-radius: 2px; }
+  .bars .v { text-align: right; font: 600 15px var(--num); font-variant-numeric: tabular-nums; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th { text-align: right; font-weight: 600; color: var(--muted); font-size: 12.5px; padding: 4px 4px; vertical-align: bottom; }
+  td { padding: 6px 4px; text-align: right; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; }
+  #homers tr[tabindex] { cursor: pointer; } #homers tbody tr:hover { background: var(--panel2); } #homers tr.on { background: #16405a; }
+  #homers td small { color: var(--muted); display: block; font-size: 12.5px; }
+  .miss { font-weight: 600; } .good { color: var(--teal); } .far { color: var(--amber); }
+  details { border-top: 1px solid var(--line); padding: 8px 0; } summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+  #dirArrow { display: inline-block; width: 22px; text-align: center; font-size: 18px; line-height: 1; color: var(--teal); }
+
+  /* ---- Help ---- */
+  #help { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .75); display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; padding: 4vh 12px; }
+  #help .box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; max-width: 680px; width: 100%; padding: 18px 22px; }
+  #help .top { display: flex; justify-content: space-between; align-items: center; }
+  #help td { text-align: left; vertical-align: top; } #help td:first-child { white-space: nowrap; padding-right: 18px; width: 1%; }
+  kbd { font: 13px/1 ui-monospace, Consolas, monospace; background: var(--bg); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 2px 6px; }
+
+  @media (max-width: 860px) {
+    html, body { height: auto; }
+    body { display: block; }
+    #stage { height: 46vh; min-height: 300px; flex: none; }
+    #left { position: static; }
+    #profileWrap { height: 104px; }
+    #side { border-left: 0; }
+    .pane { overflow: visible; }
+    #swingBar { position: sticky; bottom: 0; background: var(--panel); padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+    #board { left: 8px; top: 8px; padding: 7px 11px; } #board .dist { font-size: 40px; } #board .dist small { font-size: 16px; }
+    #verdict { font-size: 14px; } #board dl { gap: 12px; margin-top: 4px; } #board dd { font-size: 15px; }
+    #views { top: auto; bottom: 8px; right: 8px; left: 8px; justify-content: center; } #hint, #status { display: none; }
+    .chip { padding: 6px 9px; }
+  }
+</style>
+</head>
+<body>
+<div id="left">
+  <div id="stage">
+    <canvas id="field" aria-label="Ballpark view. Click to swing; drag to aim."></canvas>
+    <div id="board" aria-live="polite">
+      <div class="dist"><span id="oDist">0</span><small>ft</small></div>
+      <div id="verdict">Ready to swing</div>
+      <dl>
+        <div><dt>Peak height</dt><dd id="oApex">–</dd></div>
+        <div><dt>Hang time</dt><dd id="oTime">–</dd></div>
+        <div><dt>Home run chance</dt><dd id="oProb">–</dd></div>
+      </dl>
+    </div>
+    <div id="views" role="group" aria-label="Camera">
+      <button class="chip" data-cam="tv">Broadcast</button>
+      <button class="chip" data-cam="follow">Follow ball</button>
+      <button class="chip" data-cam="seat">Bleachers</button>
+      <button class="chip" data-cam="top">Overhead</button>
+    </div>
+    <div id="hint">Click to swing. Drag to change angle and direction.</div>
+  </div>
+  <div id="profileWrap"><canvas id="profile" aria-label="Side view of the ball's flight and the wall"></canvas></div>
+  <div id="status"><span id="sMax">Maximum distance = –</span><span id="sLoc">Double-click the field for a location</span><span id="sWin"></span></div>
+</div>
+
+<div id="side">
+  <header>
+    <h1>Home Run</h1>
+    <div class="icons">
+      <button id="mute" type="button" aria-pressed="false">Sound on</button>
+      <button id="helpBtn" type="button" aria-label="Help">?</button>
+    </div>
+  </header>
+  <div id="tabs" role="tablist">
+    <button role="tab" data-tab="hit">Swing</button>
+    <button role="tab" data-tab="air">Park &amp; air</button>
+    <button role="tab" data-tab="why">Why</button>
+    <button role="tab" data-tab="real">Real homers</button>
+  </div>
+
+  <!-- Swing -->
+  <div class="pane" id="p-hit" role="tabpanel">
+    <div class="fieldrow">
+      <div class="lab"><label for="evN">Exit velocity</label><span class="numin"><input id="evN" type="number" min="40" max="125" step="0.1" inputmode="decimal"> mph</span></div>
+      <input id="ev" type="range" min="60" max="125" step="0.1" aria-label="Exit velocity">
+    </div>
+    <div class="fieldrow">
+      <div class="lab"><label for="laN">Launch angle</label><span class="numin"><input id="laN" type="number" min="-10" max="85" step="0.5" inputmode="decimal"> degrees</span></div>
+      <input id="la" type="range" min="0" max="70" step="0.5" aria-label="Launch angle">
+    </div>
+    <div class="fieldrow">
+      <div class="lab"><label for="sp">Direction</label><span class="hintx" id="spTxt"></span></div>
+      <input id="sp" type="range" min="-50" max="50" step="0.5">
+    </div>
+    <div class="fieldrow two">
+      <div><div class="lab"><label>Batter hits</label></div>
+        <div class="seg" id="bats"><button data-v="L">Left</button><button data-v="R">Right</button></div></div>
+      <div><div class="lab"><label for="ball">Baseball</label></div>
+        <select id="ball"><option value="2026">2026 ball</option><option value="2021">2021 ball (livelier)</option></select></div>
+    </div>
+    <div class="tv">
+      <div class="lab"><label for="tvD">What did the broadcast say?</label><span class="numin"><input id="tvD" type="number" min="0" max="600" step="1" inputmode="numeric" placeholder="–"> ft</span></div>
+      <output id="tvOut" class="soft">Type the announced distance to check the simulator against it.</output>
+    </div>
+    <h2 id="parksH">Out in how many parks?</h2>
+    <div class="parks" id="parkGrid"></div>
+    <p class="soft" style="margin-top:8px">Same swing in every park on a calm 72° day. Click one to go there.</p>
+    <details>
+      <summary>Spin and contact</summary>
+      <label class="check"><input type="checkbox" id="autoSpin"> Use typical spin for this swing</label>
+      <div class="fieldrow"><div class="lab"><label for="back">Backspin</label><span class="hintx" id="backTxt"></span></div><input id="back" type="range" min="-3000" max="6500" step="25"></div>
+      <div class="fieldrow"><div class="lab"><label for="sideS">Sidespin</label><span class="hintx" id="sideTxt"></span></div><input id="sideS" type="range" min="-5500" max="5500" step="25"></div>
+      <div class="fieldrow"><div class="lab"><label for="gyro">Bullet spin</label><span class="hintx" id="gyroTxt"></span></div><input id="gyro" type="range" min="-3000" max="3000" step="50"></div>
+      <div class="fieldrow"><div class="lab"><label for="drag">Drag of this ball</label><span class="hintx" id="dragTxt"></span></div><input id="drag" type="range" min="85" max="115" step="0.5"></div>
+      <div class="fieldrow"><div class="lab"><label for="h0">Contact height</label><span class="hintx" id="h0Txt"></span></div><input id="h0" type="range" min="0.5" max="5" step="0.1"></div>
+    </details>
+  </div>
+
+  <!-- Park & air -->
+  <div class="pane" id="p-air" role="tabpanel" hidden>
+    <div class="fieldrow"><div class="lab"><label for="park">Ballpark</label><span class="hintx" id="parkTxt"></span></div><select id="park"></select></div>
+    <div class="fieldrow">
+      <div class="lab"><label>Real weather at this park</label></div>
+      <div class="row"><button class="btn" id="wxNow" type="button">Use weather now</button></div>
+      <div class="row" style="margin-top:8px"><input id="wxWhen" type="datetime-local" aria-label="Game date and time, park local time" style="flex:1;min-width:0"><button class="btn" id="wxThen" type="button">Use game time</button></div>
+      <p class="soft" id="wxMsg" style="margin:8px 0 0">Pick a game's date and local start time to load the weather from that hour.</p>
+    </div>
+    <label class="check" id="roofRow"><input type="checkbox" id="roof"> Roof closed (no wind)</label>
+    <div class="fieldrow"><div class="lab"><label for="temp">Temperature</label><span class="hintx" id="tempTxt"></span></div><input id="temp" type="range" min="25" max="115" step="1"></div>
+    <div class="fieldrow"><div class="lab"><label for="hum">Humidity</label><span class="hintx" id="humTxt"></span></div><input id="hum" type="range" min="0" max="100" step="1"></div>
+    <div class="fieldrow"><div class="lab"><label for="baro">Barometer (sea level)</label><span class="hintx" id="baroTxt"></span></div><input id="baro" type="range" min="28.8" max="31" step="0.01"></div>
+    <div class="fieldrow"><div class="lab"><label for="elev">Altitude</label><span class="hintx" id="elevTxt"></span></div><input id="elev" type="range" min="0" max="8000" step="5"></div>
+    <div class="fieldrow"><div class="lab"><label for="wind">Wind speed</label><span class="hintx" id="windTxt"></span></div><input id="wind" type="range" min="0" max="40" step="1"></div>
+    <div class="fieldrow"><div class="lab"><label for="wdir">Wind direction</label><span class="hintx"><span id="dirArrow">↑</span> <span id="wdirTxt"></span></span></div><input id="wdir" type="range" min="0" max="355" step="5"></div>
+    <label class="check"><input type="checkbox" id="shelter"> Let the stadium block the wind</label>
+    <p class="soft" id="shelterTxt"></p>
+  </div>
+
+  <!-- Why -->
+  <div class="pane" id="p-why" role="tabpanel" hidden>
+    <h2>What moved this ball</h2>
+    <p id="vacTxt"></p>
+    <div class="bars" id="bars"></div>
+    <p class="soft" style="margin-top:10px">Each bar is the distance that one effect added or took away. They don't add up exactly, because the effects interact.</p>
+    <h2>Natural variation</h2>
+    <p id="varTxt"></p>
+    <label class="check"><input type="checkbox" id="dots"> Show 300 landing spots on the field</label>
+    <h2>At the end of the flight</h2>
+    <p id="endTxt"></p>
+    <details><summary>The physics inside</summary>
+      <p>The flight is worked out 100 times a second with a fourth-order Runge–Kutta solver in three dimensions. At every step it adds up:</p>
+      <ul class="soft">
+        <li>gravity for the park's latitude and altitude, less the air's slight buoyancy</li>
+        <li>air drag, which grows with the ball's spin</li>
+        <li>lift from backspin and curve from sidespin (the Magnus force), levelling off at high spin as measured in labs</li>
+        <li>spin that slowly dies away in flight</li>
+        <li>air density from temperature, pressure, humidity and altitude, thinning as the ball climbs</li>
+        <li>wind that is lighter near the ground, reduced by each stadium's shelter</li>
+        <li>the Earth's rotation, using the way each park faces</li>
+      </ul>
+      <p class="soft">Broadcasts don't give a ball's spin, so it is estimated from the angle, direction and batting side. Seven spin and drag values were tuned on public Statcast batted balls from 2021 and 2026. Fence shapes were tuned on which 2026 fly balls left each park, so they are close but not surveyed.</p>
+    </details>
+  </div>
+
+  <!-- Real homers -->
+  <div class="pane" id="p-real" role="tabpanel" hidden>
+    <h2>11 home runs from Mariners games, 2021</h2>
+    <p id="realTxt"></p>
+    <div style="overflow-x:auto"><table id="homers"><thead><tr><th>Batter</th><th>mph</th><th>angle</th><th>Real</th><th>Sim</th><th>Miss</th></tr></thead><tbody></tbody></table></div>
+    <p class="soft" style="margin-top:8px">Click a row to replay it in its own park and weather. "Sim" knows the ball cleared the fence, as you would from the broadcast.</p>
+    <h2>Tested on a full season</h2>
+    <table><thead><tr><th>2,730 homers from 2026 it had not seen</th><th></th></tr></thead><tbody>
+      <tr><td>Average miss</td><td>8.9 ft</td></tr>
+      <tr><td>Within 10 ft</td><td>64%</td></tr>
+      <tr><td>Within 20 ft</td><td>92%</td></tr>
+      <tr><td>Within 30 ft</td><td>98%</td></tr></tbody></table>
+    <p class="soft" style="margin-top:10px">Two homers with the same speed and angle can land 40 ft apart. Statcast doesn't publish spin, and no two baseballs have quite the same drag, so no simulator can be exact from those numbers alone.</p>
+    <p class="soft">Batted-ball data: MLB Statcast. Weather: Open-Meteo. Not affiliated with MLB or any team.</p>
+  </div>
+
+  <div id="swingBar">
+    <button id="swing" type="button">Swing</button>
+    <div class="row" style="justify-content:space-between">
+      <div class="row"><button class="btn" id="replay" type="button">Replay</button><button class="btn" id="clear" type="button">Clear</button>
+        <select id="speed" aria-label="Playback speed" style="width:auto"><option value="1">Real time</option><option value="2">2× speed</option><option value="0.5">Half speed</option><option value="0.25">Slow motion</option><option value="0">Skip flight</option></select></div>
+      <label class="check"><input type="checkbox" id="clearEach"> Clear each swing</label>
+    </div>
+  </div>
+</div>
+
+<div id="help" role="dialog" aria-modal="true" aria-labelledby="helpT" hidden><div class="box">
+  <div class="top"><h2 id="helpT" style="margin:0;font-size:20px">How to use Home Run</h2><button class="btn" id="helpX" type="button">Close (Esc)</button></div>
+  <p style="margin-top:12px">When a home run is announced, enter its exit velocity and launch angle, set the direction, and swing. Type in the announced distance to see how close the simulator came. For the best match, load the weather for the game in <b>Park &amp; air</b>.</p>
+  <table>
+    <tr><td>Click the field</td><td>Swing</td></tr>
+    <tr><td>Drag the field</td><td>Up and down for launch angle, left and right for direction</td></tr>
+    <tr><td>Double-click the field</td><td>Show that spot's distance from home plate (bottom line)</td></tr>
+    <tr><td><kbd>Space</kbd> or <kbd>Enter</kbd></td><td>Swing</td></tr>
+    <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Launch angle</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Direction</td></tr>
+    <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td>Exit velocity</td></tr>
+    <tr><td><kbd>C</kbd></td><td>Next camera</td></tr>
+    <tr><td><kbd>R</kbd></td><td>Replay the last swing</td></tr>
+    <tr><td><kbd>X</kbd></td><td>Clear the old trails</td></tr>
+    <tr><td><kbd>M</kbd></td><td>Sound on or off</td></tr>
+    <tr><td><kbd>?</kbd> or <kbd>F1</kbd></td><td>This help</td></tr>
+  </table>
+</div></div>
+<script>
+"use strict";
+// ===================================================================
+//  Baseball flight engine. SI units inside; helpers convert.
+//  Axes: x = toward right field, y = toward centre field, z = up. Origin = home plate, ground level.
+// ===================================================================
+const PHYS = (() => {
+  const MPH = 0.44704, FT = 0.3048, RPM = Math.PI / 30, D2R = Math.PI / 180;
+  const MASS = 0.14529;                 // 5.125 oz
+  const RADIUS = 0.036864;              // circumference 9.12 in
+  const AREA = Math.PI * RADIUS * RADIUS;
+  const VOL = 4 / 3 * Math.PI * RADIUS ** 3;
+  const OMEGA_E = 7.292115e-5;          // Earth's rotation, rad/s
+  // Aerodynamic + batted-ball-spin parameters, calibrated on Statcast (2021 and 2026 seasons)
+  const P = {
+    cd0: 0.3416,                        // drag coefficient of a non-spinning ball (2026 ball; the 2021 ball is 0.3360)
+    cdSpin: 0.0292,                     // extra drag per 1000 rpm of spin
+    cl0: 0.583, cl1: 2.333, cl2: 1.12,  // lift: Cl = cl2*S / (cl0 + cl1*S), S = r*w/v (lab curve that levels off)
+    tau: 25,                            // spin decay time constant, s (at sea-level density)
+    bs0: -728.9, bs1: 116.21, bs2: -24.47,  // typical backspin rpm = bs0 + bs1*angle + bs2*pull angle
+    ss0: 950.3, ss1: 83.66             // typical sidespin rpm (balls tail toward the foul line / opposite field)
+  };
+
+  // --- Atmosphere ---------------------------------------------------
+  function satVapour(tC) {              // Buck (1996), Pa
+    return 611.21 * Math.exp((18.678 - tC / 234.5) * (tC / (257.14 + tC)));
+  }
+  // station pressure (Pa) from altitude (m) with the standard atmosphere, when no measurement is given
+  function stdPressure(altM) { return 101325 * Math.pow(1 - 2.25577e-5 * altM, 5.25588); }
+  function airDensity(tC, pPa, rh) {    // moist air, partial pressures
+    const T = tC + 273.15, pv = rh / 100 * satVapour(tC);
+    return (pPa - pv) / (287.058 * T) + pv / (461.495 * T);
+  }
+  function gravity(latDeg, altM) {      // WGS-84 normal gravity + free-air correction
+    const s = Math.sin(latDeg * D2R) ** 2;
+    return 9.7803253359 * (1 + 0.00193185265241 * s) / Math.sqrt(1 - 0.00669437999013 * s) - 3.086e-6 * altM;
+  }
+
+  // --- Spin estimate from the launch (Statcast doesn't publish batted-ball spin) ---
+  function typicalSpin(la, spray, bats, p = P) {
+    const h = bats === "L" ? -1 : 1;    // spray: + = right field. Pull side: RHB = left field
+    const pull = -spray * h;
+    const back = p.bs0 + p.bs1 * Math.min(la, 48) + p.bs2 * pull;   // tuned on 17-48 degrees, so held level above that
+    const side = h * p.ss0 + p.ss1 * spray;   // + = curves toward right field
+    return { back, side };
+  }
+
+  // --- Integrate ----------------------------------------------------
+  // o: ev mph, la deg, spray deg (+ right), back/side/gyro rpm, tC, pPa, rh, altM, lat, az (deg, plate->CF),
+  //    windOut mph (toward CF), windRight mph (toward RF), h0 ft, cdMul, path (bool), dt
+  function fly(o, p = P) {
+    const v0 = o.ev * MPH, el = o.la * D2R, ph = o.spray * D2R;
+    let vx = v0 * Math.cos(el) * Math.sin(ph), vy = v0 * Math.cos(el) * Math.cos(ph), vz = v0 * Math.sin(el);
+    const h0 = (o.h0 ?? 3) * FT;
+    let x = 0, y = (o.y0 ?? 2) * FT, z = h0;
+    const rho0 = airDensity(o.tC, o.pPa, o.rh), g = gravity(o.lat ?? 45, o.altM ?? 0);
+    const scaleH = 287.058 * (o.tC + 273.15) / g;             // density scale height (well-mixed air)
+    // Spin vector: backspin axis is horizontal & perpendicular to flight; sidespin axis perpendicular to both; gyro along flight
+    const ce = Math.cos(el), se = Math.sin(el), cp = Math.cos(ph), sp = Math.sin(ph);
+    const b = (o.back || 0) * RPM, s = (o.side || 0) * RPM, gy = (o.gyro || 0) * RPM;
+    // unit vectors: along f, right r = (cp,-sp,0), up' u = r x f
+    const fx = ce * sp, fy = ce * cp, fz = se;
+    const rx = cp, ry = -sp;
+    const ux = -se * sp, uy = -se * cp, uz = ce;
+    // Magnus direction = w x v. Want backspin -> +u, sidespin(+) -> +r.  r x f = u ;  (-u) x f = r
+    let wx = b * rx - s * ux + gy * fx, wy = b * ry - s * uy + gy * fy, wz = -s * uz + gy * fz;
+    const wSpeed0 = Math.hypot(wx, wy, wz);
+    const az = (o.az ?? 0) * D2R, lat = (o.lat ?? 45) * D2R;
+    // Earth's rotation in field axes (east/north/up -> right/centre/up); az = compass bearing of centre field
+    const spinE = o.coriolis === false ? 0 : OMEGA_E;
+    const oN = spinE * Math.cos(lat), oU = spinE * Math.sin(lat);
+    const ox = -oN * Math.sin(az), oy = oN * Math.cos(az), oz = oU;
+    const wo = (o.windOut || 0) * MPH, wr = (o.windRight || 0) * MPH, wUp = (o.windUp || 0) * MPH;
+    const cdMul = o.cdMul ?? 1, clMul = o.clMul ?? 1, tau = p.tau * 1.225 / rho0;
+    const dt = o.dt || 0.01, kA = 0.5 * AREA / MASS, buoy = 1 - VOL * rho0 / MASS;
+    let t = 0, apex = z, tApex = 0;
+    const path = o.path ? [[0, x, y, z, vx, vy, vz]] : null;
+    const A = [0, 0, 0];
+    function acc(zz, ax, ay, az_, tt) {
+      const hgt = zz > 0.5 ? zz : 0.5;
+      const prof = o.windProfile === false ? 1 : Math.min(1.6, Math.pow(hgt / 10, 0.2));  // wind is slower near the ground
+      const ux_ = ax - wr * prof, uy_ = ay - wo * prof, uz_ = az_ - wUp;
+      const v = Math.sqrt(ux_ * ux_ + uy_ * uy_ + uz_ * uz_) + 1e-9;
+      const rho = rho0 * Math.exp(-zz / scaleH);
+      const dec = Math.exp(-tt / tau);
+      const wX = wx * dec, wY = wy * dec, wZ = wz * dec;
+      // w x v
+      const cx = wY * uz_ - wZ * uy_, cy = wZ * ux_ - wX * uz_, cz = wX * uy_ - wY * ux_;
+      const cm = Math.sqrt(cx * cx + cy * cy + cz * cz);      // = w_perp * v
+      const S = RADIUS * (cm / v) / v;
+      const cd = (p.cd0 + p.cdSpin * wSpeed0 * dec / RPM / 1000) * cdMul;
+      const cl = p.cl2 * S / (p.cl0 + p.cl1 * S) * clMul;
+      const kd = kA * rho * cd * v, kl = cm > 0 ? kA * rho * cl * v * v / cm : 0;
+      A[0] = -kd * ux_ + kl * cx - 2 * (oy * az_ - oz * ay);
+      A[1] = -kd * uy_ + kl * cy - 2 * (oz * ax - ox * az_);
+      A[2] = -kd * uz_ + kl * cz - 2 * (ox * ay - oy * ax) - g * buoy;
+    }
+    while (t < 15) {
+      acc(z, vx, vy, vz, t); const a1 = A[0], b1 = A[1], c1 = A[2];
+      const h = dt / 2, vx2 = vx + a1 * h, vy2 = vy + b1 * h, vz2 = vz + c1 * h;
+      acc(z + vz * h, vx2, vy2, vz2, t + h); const a2 = A[0], b2 = A[1], c2 = A[2];
+      const vx3 = vx + a2 * h, vy3 = vy + b2 * h, vz3 = vz + c2 * h;
+      acc(z + vz2 * h, vx3, vy3, vz3, t + h); const a3 = A[0], b3 = A[1], c3 = A[2];
+      const vx4 = vx + a3 * dt, vy4 = vy + b3 * dt, vz4 = vz + c3 * dt;
+      acc(z + vz3 * dt, vx4, vy4, vz4, t + dt); const a4 = A[0], b4 = A[1], c4 = A[2];
+      const nx = x + dt / 6 * (vx + 2 * vx2 + 2 * vx3 + vx4), ny = y + dt / 6 * (vy + 2 * vy2 + 2 * vy3 + vy4), nz = z + dt / 6 * (vz + 2 * vz2 + 2 * vz3 + vz4);
+      const nvx = vx + dt / 6 * (a1 + 2 * a2 + 2 * a3 + a4), nvy = vy + dt / 6 * (b1 + 2 * b2 + 2 * b3 + b4), nvz = vz + dt / 6 * (c1 + 2 * c2 + 2 * c3 + c4);
+      if (nz <= 0) {
+        const f = z / (z - nz);
+        x += (nx - x) * f; y += (ny - y) * f; z = 0; t += dt * f; vx = nvx; vy = nvy; vz = nvz;
+        if (path) path.push([t, x, y, 0, vx, vy, vz]);
+        break;
+      }
+      x = nx; y = ny; z = nz; vx = nvx; vy = nvy; vz = nvz; t += dt;
+      if (z > apex) { apex = z; tApex = t; }
+      if (path) path.push([t, x, y, z, vx, vy, vz]);
+    }
+    return { dist: Math.hypot(x, y) / FT, apex: apex / FT, time: t, tApex, landSpray: Math.atan2(x, y) / D2R,
+             landSpeed: Math.hypot(vx, vy, vz) / MPH, landAngle: Math.atan2(-vz, Math.hypot(vx, vy)) / D2R, rho: rho0, path };
+  }
+  return { fly, P, typicalSpin, airDensity, stdPressure, gravity, MPH, FT, RPM, D2R };
+})();
+const PARKS = [
+  {"id":1,"ab":"LAA","team":"Angels","name":"Angel Stadium","lat":33.8002,"lon":-117.8824,"el":151,"az":43.61,"roof":0,"k":0.226,"f":[330,372,388,390,399,382,368,365,330],"w":[[-45,5],[-30,8]]},
+  {"id":2392,"ab":"HOU","team":"Astros","name":"Daikin Park","lat":29.757,"lon":-95.3555,"el":45,"az":343.0,"roof":1,"k":0.15,"f":[315,324,364,404,413,415,376,346,326],"w":[[-45,19],[-29,25],[-17,9],[22,7]]},
+  {"id":2529,"ab":"ATH","team":"Athletics","name":"Sutter Health Park","lat":38.5799,"lon":-121.5125,"el":24,"az":46.0,"roof":0,"k":0.396,"f":[330,356,381,400,404,392,373,357,325],"w":[[-45,8]]},
+  {"id":14,"ab":"TOR","team":"Blue Jays","name":"Rogers Centre","lat":43.6416,"lon":-79.3892,"el":270,"az":345.0,"roof":1,"k":0,"f":[328,348,379,400,402,394,371,351,328],"w":[[-45,14],[-32,11],[-15,8],[15,14]]},
+  {"id":4705,"ab":"ATL","team":"Braves","name":"Truist Park","lat":33.8907,"lon":-84.4676,"el":1001,"az":145.0,"roof":0,"k":0.12,"f":[335,370,386,396,403,394,376,350,325],"w":[[-45,8],[15,16]]},
+  {"id":32,"ab":"MIL","team":"Brewers","name":"American Family Field","lat":43.0284,"lon":-87.971,"el":597,"az":129.0,"roof":1,"k":0.047,"f":[344,365,369,388,402,390,376,356,345],"w":[[-45,8],[25,6]]},
+  {"id":2889,"ab":"STL","team":"Cardinals","name":"Busch Stadium","lat":38.6226,"lon":-90.1929,"el":460,"az":62.0,"roof":0,"k":0.114,"f":[336,362,385,398,404,402,387,365,335],"w":[[-45,8]]},
+  {"id":17,"ab":"CHC","team":"Cubs","name":"Wrigley Field","lat":41.9482,"lon":-87.6555,"el":595,"az":37.0,"roof":0,"k":0.287,"f":[355,354,354,376,400,404,370,353,353],"w":[[-45,15],[-38,11.5],[38,15]]},
+  {"id":15,"ab":"AZ","team":"D-backs","name":"Chase Field","lat":33.4453,"lon":-112.0667,"el":1086,"az":0.0,"roof":1,"k":0,"f":[328,366,381,414,415,408,384,364,335],"w":[[-45,7.5],[-9,25],[9,7.5]]},
+  {"id":22,"ab":"LAD","team":"Dodgers","name":"Dodger Stadium","lat":34.0737,"lon":-118.2405,"el":515,"az":26.0,"roof":0,"k":0.09,"f":[330,363,370,387,397,383,371,361,330],"w":[[-45,4],[-40,8],[40,4]]},
+  {"id":2395,"ab":"SF","team":"Giants","name":"Oracle Park","lat":37.7784,"lon":-122.3894,"el":0,"az":85.0,"roof":0,"k":0.091,"f":[339,360,374,395,393,401,405,358,309],"w":[[-45,8],[12,24]]},
+  {"id":5,"ab":"CLE","team":"Guardians","name":"Progressive Field","lat":41.4959,"lon":-81.6853,"el":653,"az":0.0,"roof":0,"k":0.121,"f":[325,362,371,398,404,386,377,348,325],"w":[[-45,19],[-14,9]]},
+  {"id":680,"ab":"SEA","team":"Mariners","name":"T-Mobile Park","lat":47.5913,"lon":-122.3325,"el":10,"az":49.0,"roof":1,"k":0.079,"f":[331,351,374,396,401,389,373,344,327],"w":[[-45,8]]},
+  {"id":4169,"ab":"MIA","team":"Marlins","name":"loanDepot park","lat":25.778,"lon":-80.2195,"el":10,"az":128.0,"roof":1,"k":0.105,"f":[344,371,385,402,403,392,383,361,335],"w":[[-45,7]]},
+  {"id":3289,"ab":"NYM","team":"Mets","name":"Citi Field","lat":40.7575,"lon":-73.8456,"el":10,"az":13.0,"roof":0,"k":0.057,"f":[335,359,364,390,411,392,374,360,330],"w":[[-45,8]]},
+  {"id":3309,"ab":"WSH","team":"Nationals","name":"Nationals Park","lat":38.8729,"lon":-77.0075,"el":35,"az":28.0,"roof":0,"k":0.139,"f":[336,366,377,388,404,388,376,369,335],"w":[[-45,8],[10,12],[32,8]]},
+  {"id":2,"ab":"BAL","team":"Orioles","name":"Oriole Park at Camden Yards","lat":39.2838,"lon":-76.6217,"el":33,"az":31.0,"roof":0,"k":0.121,"f":[333,371,369,390,406,392,371,346,318],"w":[[-45,8],[20,21]]},
+  {"id":2680,"ab":"SD","team":"Padres","name":"Petco Park","lat":32.7079,"lon":-117.1573,"el":23,"az":0.0,"roof":0,"k":0.081,"f":[336,344,371,394,400,402,383,362,322],"w":[[-45,8]]},
+  {"id":2681,"ab":"PHI","team":"Phillies","name":"Citizens Bank Park","lat":39.9054,"lon":-75.1672,"el":20,"az":9.0,"roof":0,"k":0.165,"f":[329,348,367,398,406,398,364,344,330],"w":[[-45,10.5],[-12,8],[10,13]]},
+  {"id":31,"ab":"PIT","team":"Pirates","name":"PNC Park","lat":40.4469,"lon":-80.0058,"el":780,"az":116.0,"roof":0,"k":0.137,"f":[325,378,394,400,402,391,372,355,320],"w":[[-45,6],[-20,10],[18,21]]},
+  {"id":5325,"ab":"TEX","team":"Rangers","name":"Globe Life Field","lat":32.7473,"lon":-97.0818,"el":545,"az":30.0,"roof":1,"k":0.057,"f":[329,370,376,402,412,400,376,355,326],"w":[[-45,8]]},
+  {"id":12,"ab":"TB","team":"Rays","name":"Tropicana Field","lat":27.7678,"lon":-82.6525,"el":15,"az":359.0,"roof":2,"k":0,"f":[315,354,383,409,409,407,383,357,322],"w":[[-45,10]]},
+  {"id":3,"ab":"BOS","team":"Red Sox","name":"Fenway Park","lat":42.3465,"lon":-71.0974,"el":21,"az":45.0,"roof":0,"k":0.216,"f":[310,333,341,382,409,407,378,369,302],"w":[[-45,37],[-14,17],[2,9],[14,5]]},
+  {"id":2602,"ab":"CIN","team":"Reds","name":"Great American Ball Park","lat":39.0974,"lon":-84.5066,"el":535,"az":122.0,"roof":0,"k":0.101,"f":[328,348,372,392,405,388,365,346,325],"w":[[-45,12],[-22,8]]},
+  {"id":19,"ab":"COL","team":"Rockies","name":"Coors Field","lat":39.756,"lon":-104.9941,"el":5190,"az":4.0,"roof":0,"k":0.072,"f":[347,362,397,418,417,418,387,376,350],"w":[[-45,13],[-20,8],[12,16.5]]},
+  {"id":7,"ab":"KC","team":"Royals","name":"Kauffman Stadium","lat":39.0516,"lon":-94.4805,"el":856,"az":46.0,"roof":0,"k":0.118,"f":[347,361,380,404,413,408,383,366,344],"w":[[-45,8.5]]},
+  {"id":2394,"ab":"DET","team":"Tigers","name":"Comerica Park","lat":42.3391,"lon":-83.0487,"el":600,"az":150.0,"roof":0,"k":0.108,"f":[345,351,373,409,422,414,379,347,330],"w":[[-45,7]]},
+  {"id":3312,"ab":"MIN","team":"Twins","name":"Target Field","lat":44.9818,"lon":-93.2779,"el":828,"az":129.0,"roof":0,"k":0.085,"f":[339,358,380,402,409,402,379,347,328],"w":[[-45,8],[8,23]]},
+  {"id":4,"ab":"CWS","team":"White Sox","name":"Rate Field","lat":41.83,"lon":-87.6342,"el":595,"az":127.0,"roof":0,"k":0.055,"f":[330,353,371,394,403,395,373,350,335],"w":[[-45,8]]},
+  {"id":3313,"ab":"NYY","team":"Yankees","name":"Yankee Stadium","lat":40.8292,"lon":-73.9265,"el":55,"az":75.0,"roof":0,"k":0.066,"f":[318,362,384,410,413,394,357,340,314],"w":[[-45,8]]}
+];
+const HOMERS = [
+  {"n":"Luis Torrens","date":"2021-07-23","tm":"SEA","park":680,"ev":102.9,"la":23,"d":339,"phi":43.39,"b":"R","t":74,"rh":50,"p":102110,"wo":-8,"wr":7},
+  {"n":"Cal Raleigh","date":"2021-07-23","tm":"SEA","park":680,"ev":113.1,"la":25,"d":444,"phi":29.01,"b":"L","t":74,"rh":50,"p":102110,"wo":-8,"wr":7},
+  {"n":"Luis Torrens","date":"2021-07-21","tm":"SEA","park":19,"ev":101.3,"la":23,"d":387,"phi":-31.03,"b":"R","t":91,"rh":25,"p":84900,"wo":-2,"wr":4.6},
+  {"n":"Jake Fraley","date":"2021-07-02","tm":"SEA","park":680,"ev":100.9,"la":38,"d":381,"phi":28.45,"b":"L","t":71,"rh":63,"p":101340,"wo":-2.1,"wr":3.8},
+  {"n":"Alex Kirilloff","date":"2021-06-14","tm":"MIN","park":680,"ev":105,"la":26,"d":421,"phi":-7.2,"b":"L","t":66,"rh":92,"p":101600,"wo":3.3,"wr":-3.8},
+  {"n":"Robbie Grossman","date":"2021-06-09","tm":"DET","park":2394,"ev":103.7,"la":27,"d":389,"phi":25.31,"b":"L","t":84,"rh":93,"p":99630,"wo":-1.2,"wr":8.3},
+  {"n":"Kyle Seager","date":"2021-06-09","tm":"SEA","park":2394,"ev":108.9,"la":36,"d":426,"phi":37.22,"b":"L","t":84,"rh":85,"p":99600,"wo":0.4,"wr":8.3},
+  {"n":"Donovan Walton","date":"2021-06-06","tm":"SEA","park":1,"ev":101.6,"la":23,"d":354,"phi":47.41,"b":"L","t":72,"rh":50,"p":100710,"wo":9.4,"wr":-2.1},
+  {"n":"Taylor Ward","date":"2021-06-05","tm":"LAA","park":1,"ev":106.8,"la":25,"d":424,"phi":-10.5,"b":"R","t":71,"rh":77,"p":100710,"wo":5.4,"wr":-3},
+  {"n":"Taylor Trammell","date":"2021-06-01","tm":"SEA","park":680,"ev":104.3,"la":27,"d":426,"phi":17.9,"b":"L","t":80,"rh":61,"p":101040,"wo":-6.4,"wr":5.8},
+  {"n":"Kyle Seager","date":"2021-06-03","tm":"SEA","park":1,"ev":107.5,"la":28,"d":414,"phi":42.4,"b":"L","t":69,"rh":80,"p":100800,"wo":6.2,"wr":-4.3}
+];
+const CD_2021 = 0.3360;
+// =====================================================================
+//  State
+// =====================================================================
+const $ = id => document.getElementById(id);
+const { FT, D2R } = PHYS;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const byId = Object.fromEntries(PARKS.map(p => [p.id, p]));
+const DEFAULTS = {
+  ev: 104, la: 27, sp: -15, bats: "R", ball: "2026", tv: "", autoSpin: true, back: 2500, side: 0, gyro: 0, drag: 100, h0: 3,
+  park: 680, roof: false, temp: 68, hum: 60, baro: 30.0, elev: 10, wind: 0, wdir: 0, shelter: true,
+  cam: "tv", tab: "hit", speed: "1", clearEach: false, mute: false, dots: false
+};
+const SAVE = "homeRun.v1";
+let S = { ...DEFAULTS };
+try { S = { ...S, ...JSON.parse(localStorage.getItem(SAVE) || "{}") }; } catch (e) { /* private mode */ }
+if (!byId[S.park]) S.park = 680;
+const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(S)); } catch (e) { /* ignore */ } };
+
+// =====================================================================
+//  Fences
+// =====================================================================
+function fenceDist(park, a) {
+  a = clamp(a, -45, 45);
+  const i = Math.min(7, Math.floor((a + 45) / 11.25)), t = (a + 45) / 11.25 - i;
+  return park.f[i] + (park.f[i + 1] - park.f[i]) * t;
+}
+function wallHeight(park, a) { let h = park.w[0][1]; for (const [from, x] of park.w) if (a >= from) h = x; return h; }
+
+// Where does the flight meet the fence? path rows are [t,x,y,z,vx,vy,vz] in metres.
+function judge(park, r) {
+  const p = r.path;
+  for (let i = 1; i < p.length; i++) {
+    const a = Math.atan2(p[i][1], p[i][2]) / D2R;
+    if (Math.abs(a) > 45) continue;
+    const d1 = Math.hypot(p[i][1], p[i][2]) / FT, f = fenceDist(park, a);
+    if (d1 >= f) {
+      const d0 = Math.hypot(p[i - 1][1], p[i - 1][2]) / FT, u = d1 > d0 ? clamp((f - d0) / (d1 - d0), 0, 1) : 0;
+      const z = (p[i - 1][3] + (p[i][3] - p[i - 1][3]) * u) / FT, H = wallHeight(park, a);
+      return { type: z > H ? "hr" : "wall", clear: z - H, z, H, f, a, i, u, t: p[i - 1][0] + (p[i][0] - p[i - 1][0]) * u };
+    }
+  }
+  if (Math.abs(r.landSpray) > 45) return { type: "foul", f: fenceDist(park, r.landSpray), a: r.landSpray };
+  const f = fenceDist(park, r.landSpray);
+  return { type: "in", short: f - r.dist, f, a: r.landSpray, H: wallHeight(park, r.landSpray) };
+}
+
+// =====================================================================
+//  Inputs -> physics
+// =====================================================================
+const stationPa = (inHg, elevFt) => inHg * 3386.389 * Math.pow(1 - 2.25577e-5 * elevFt * FT, 5.25588);
+const airParams = cd => ({ ...PHYS.P, cd0: cd === "2021" ? CD_2021 : PHYS.P.cd0 });
+function spinNow(s = S) {
+  if (!s.autoSpin) return { back: s.back, side: s.side };
+  return PHYS.typicalSpin(s.la, s.sp, s.bats);
+}
+function windVec(s = S) {                 // mph toward centre / toward right, after the stadium has blocked some of it
+  if (s.roof || byId[s.park].roof === 2) return { out: 0, right: 0 };
+  const k = s.shelter ? byId[s.park].k : 1, a = s.wdir * D2R;
+  return { out: s.wind * Math.cos(a) * k, right: s.wind * Math.sin(a) * k };
+}
+function launch(s = S, extra = {}) {
+  const pk = byId[s.park], w = windVec(s), sp = spinNow(s);
+  return { ev: s.ev, la: s.la, spray: s.sp, back: sp.back, side: sp.side, gyro: s.gyro, cdMul: s.drag / 100, h0: s.h0,
+    tC: (s.temp - 32) / 1.8, pPa: stationPa(s.baro, s.elev), rh: s.hum, altM: s.elev * FT, lat: pk.lat, az: pk.az,
+    windOut: w.out, windRight: w.right, ...extra };
+}
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// The same swing 300 times, with the ball-to-ball drag (4.5%) and spin (625 rpm) scatter seen in real data
+function scatter(o, P, park, n = 300) {
+  const R = rng(12345), g = () => Math.sqrt(-2 * Math.log(1 - R())) * Math.cos(2 * Math.PI * R());
+  const d = [], pts = []; let hr = 0;
+  for (let i = 0; i < n; i++) {
+    const r = PHYS.fly({ ...o, cdMul: o.cdMul * (1 + 0.045 * g()), back: o.back + 625 * g(), side: o.side + 625 * g(), dt: 0.05, path: true }, P);
+    const j = judge(park, r); if (j.type === "hr") hr++;
+    const a = r.landSpray * D2R; d.push(r.dist); pts.push([r.dist * Math.sin(a), r.dist * Math.cos(a), j.type === "hr"]);
+  }
+  d.sort((a, b) => a - b);
+  return { hr: hr / n, lo: d[Math.floor(n * 0.1)], hi: d[Math.floor(n * 0.9)], sd: Math.sqrt(d.reduce((s, x) => s + (x - d[n >> 1]) ** 2, 0) / n), pts };
+}
+// Average distance of the swings that do clear the fence (what "it was a home run" tells you)
+const pdf = z => Math.exp(-z * z / 2) / 2.5066283;
+const cdf = z => { const t = 1 / (1 + 0.2316419 * Math.abs(z)), q = pdf(z) * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return z > 0 ? 1 - q : q; };
+function givenHomer(r, park) {
+  const need = fenceDist(park, r.landSpray) + wallHeight(park, r.landSpray) / Math.tan(Math.max(10, r.landAngle) * D2R);
+  const sd = 12, m = (r.dist - need) / sd;
+  return m < -3 ? need + 0.3 * sd : r.dist + sd * pdf(m) / cdf(m);
+}
+
+// =====================================================================
+//  Swing
+// =====================================================================
+let cur = null, trails = [], anim = null, best = 0;
+function compute(s = S) {
+  const park = byId[s.park], P = airParams(s.ball), o = launch(s);
+  const r = PHYS.fly({ ...o, path: true }, P), j = judge(park, r);
+  return { s: { ...s }, park, P, o, r, j, sc: scatter(o, P, park) };
+}
+function swing() {
+  if (cur && !S.clearEach && cur.done) { trails.push(cur); if (trails.length > 12) trails.shift(); }
+  if (S.clearEach) trails = [];
+  cur = compute(); cur.done = false;
+  best = Math.max(best, cur.r.dist);
+  play(); analysis(); save();
+}
+function play() {
+  if (!cur) return;
+  const sp = +S.speed;
+  $("hint").hidden = true;
+  sound.crack(cur.s.ev);
+  cur.done = false; cur.cheered = false;
+  anim = { t: sp ? 0 : 99, last: performance.now(), sp: sp || 1 };
+  bgKey = ""; tick(); requestAnimationFrame(loop);
+}
+let running = false;
+function loop(now) {
+  if (!anim) { running = false; return; }
+  running = true;
+  anim.t += Math.min(0.1, (now - anim.last) / 1000) * anim.sp; anim.last = now;
+  tick();
+  if (anim) requestAnimationFrame(loop); else running = false;
+}
+function endTime(c) { return c.j.type === "wall" ? c.j.t + 0.9 : c.r.time; }
+function tick() {
+  const c = cur, T = endTime(c), t = Math.min(anim.t, T);
+  c.t = t;
+  if (c.j.type === "hr" && t >= c.j.t && !c.cheered) { c.cheered = true; sound.cheer(); }
+  board(c, t >= T);
+  if (t >= T) { c.done = true; anim = null; }
+  draw(); drawProfile();
+}
+// Ball position in feet at time t (after hitting the wall it drops to the track)
+function ballAt(c, t) {
+  const p = c.r.path, j = c.j;
+  if (j.type === "wall" && t > j.t) {
+    const q = p[j.i - 1], w = p[j.i], u = j.u, dt = t - j.t, a = j.a * D2R;
+    const z = Math.max(0, (q[3] + (w[3] - q[3]) * u) / FT + 0.35 * q[6] / FT * dt - 16.1 * dt * dt);
+    const d = j.f - 0.6 - 9 * Math.min(dt, 0.7);
+    return [d * Math.sin(a), d * Math.cos(a), z];
+  }
+  const i = clamp(Math.floor(t / 0.01), 0, p.length - 2), A = p[i], B = p[i + 1], u = clamp((t - A[0]) / (B[0] - A[0] || 1), 0, 1);
+  return [1, 2, 3].map(k => (A[k] + (B[k] - A[k]) * u) / FT);
+}
+function verdict(c) {
+  const j = c.j, n = Math.round;
+  if (j.type === "hr") { const x = j.clear; return ["Home run", x < 1 ? "just over the wall" : `clears the ${j.H}-ft wall by ${n(x)} ft`, "hr"]; }
+  if (j.type === "wall") return ["Off the wall", `${j.z < 0.5 ? "at the base" : n(j.z) + " ft up"}, ${Math.max(1, n(j.H - j.z))} ft too low`, ""];
+  if (j.type === "foul") return ["Foul ball", j.a < 0 ? "left side" : "right side", "foul"];
+  if (j.short < 12) return ["Caught at the wall", `${Math.max(1, n(j.short))} ft short`, ""];
+  return [c.r.time > 3.3 && c.r.dist > 200 ? "Fly out" : "Stays in the park", `${n(j.short)} ft short of the fence`, ""];
+}
+function board(c, done) {
+  const b = ballAt(c, c.t), d = done ? c.r.dist : Math.hypot(b[0], b[1]);
+  $("oDist").textContent = Math.round(d);
+  const v = $("verdict");
+  if (done) { const [a, x, k] = verdict(c); v.textContent = `${a}: ${x}`; v.className = k; }
+  else { v.textContent = `${Math.round(b[2])} ft high`; v.className = ""; }
+  $("oApex").textContent = Math.round(c.r.apex) + " ft";
+  $("oTime").textContent = c.r.time.toFixed(1) + " s";
+  $("oProb").textContent = Math.round(c.sc.hr * 100) + "%";
+  if (done) $("sMax").textContent = `Maximum distance = ${best.toFixed(0)} ft`;
+}
+
+// =====================================================================
+//  Analysis panels
+// =====================================================================
+function analysis() {
+  const c = cur; if (!c) return;
+  const f = x => PHYS.fly({ ...c.o, ...x }, c.P).dist, full = c.r.dist;
+  const vac = PHYS.fly({ ...c.o, back: 0, side: 0 }, { ...c.P, cd0: 0, cdSpin: 0, cl2: 0 }).dist;
+  $("vacTxt").textContent = `With no air at all, this swing would carry ${Math.round(vac)} ft. In this air it goes ${Math.round(full)} ft.`;
+  const rows = [
+    ["Backspin", full - f({ back: 0 })],
+    ["Sidespin", full - f({ side: 0 })],
+    ["Altitude", full - f({ altM: 0, pPa: stationPa(c.s.baro, 0) })],
+    ["Temperature, vs 70°", full - f({ tC: 21.11 })],
+    ["Humidity, vs 50%", full - f({ rh: 50 })],
+    ["Barometer, vs 29.92", full - f({ pPa: stationPa(29.92, c.s.elev) })],
+    ["Wind", full - f({ windOut: 0, windRight: 0 })],
+    ["Earth's rotation", full - f({ coriolis: false })]
+  ];
+  const mx = Math.max(10, ...rows.map(r => Math.abs(r[1])));
+  $("bars").innerHTML = rows.map(([n, v]) => {
+    const w = Math.abs(v) / mx * 50, a = Math.abs(v) < 0.05 ? "0" : (v > 0 ? "+" : "−") + Math.abs(v).toFixed(Math.abs(v) < 10 ? 1 : 0);
+    return `<span>${n}</span><span class="track"><i style="${v >= 0 ? "left:50%" : "right:50%"};width:${w}%;background:${v >= 0 ? "var(--teal)" : "var(--red)"}"></i></span><span class="v">${a} ft</span>`;
+  }).join("");
+  $("varTxt").textContent = `Hit exactly this way 300 times, with normal differences in spin and baseballs, 8 in 10 land between ${Math.round(c.sc.lo)} and ${Math.round(c.sc.hi)} ft. ${Math.round(c.sc.hr * 100)}% leave ${c.park.name}.`;
+  $("endTxt").textContent = `The ball comes down at ${Math.round(c.r.landSpeed)} mph on a ${Math.round(c.r.landAngle)}° slope. Spin ${c.s.autoSpin ? "estimate" : "set"}: ${Math.round(c.o.back)} rpm of backspin and ${Math.abs(Math.round(c.o.side))} rpm of sidespin toward ${c.o.side >= 0 ? "right" : "left"}. Air density: ${c.r.rho.toFixed(3)} kg/m³.`;
+  parkGrid(); tvCheck();
+}
+function parkGrid() {
+  let n = 0; const g = [], sp = spinNow();
+  for (const p of PARKS) {
+    const o = { ...launch(), back: sp.back, side: sp.side, tC: 22.2, rh: 50, pPa: stationPa(29.92, p.el), altM: p.el * FT, lat: p.lat, az: p.az, windOut: 0, windRight: 0, dt: 0.04, path: true };
+    const out = judge(p, PHYS.fly(o, airParams(S.ball))).type === "hr"; if (out) n++;
+    g.push(`<button type="button" data-park="${p.id}" class="${out ? "out" : ""}" aria-current="${p.id === S.park}" title="${p.name}: ${out ? "home run" : "stays in"}">${p.ab}</button>`);
+  }
+  $("parksH").textContent = `Out in ${n} of 30 parks`;
+  $("parkGrid").innerHTML = g.join("");
+}
+function tvCheck() {
+  const o = $("tvOut"), tv = parseFloat(S.tv);
+  if (!tv) { o.textContent = "Type the announced distance to check the simulator against it."; return; }
+  const c = compute(), h = c.j.type !== "foul" ? givenHomer(c.r, c.park) : c.r.dist, miss = Math.round(h) - tv;
+  let lo = 0.5, hi = 1.6; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; PHYS.fly({ ...c.o, cdMul: c.o.cdMul * m, dt: 0.03 }, c.P).dist > tv ? lo = m : hi = m; }
+  const pc = Math.round((lo - 1) * 1000) / 10, near = Math.abs(pc) <= 4.5 ? "a normal difference between baseballs" : Math.abs(pc) <= 10 ? "more than usual, so spin or wind probably helped" : "too much for the ball alone, so check the direction, park and weather";
+  o.innerHTML = `<span class="big ${Math.abs(miss) <= 10 ? "good" : "far"}">${Math.round(h)} ft</span> for a homer like this, ${miss === 0 ? "an exact match" : `${Math.abs(miss)} ft ${miss > 0 ? "long" : "short"}`}.<br>To go exactly ${tv} ft, this ball needed ${Math.abs(pc).toFixed(1)}% ${pc < 0 ? "less" : "more"} drag than average: ${near}.`;
+}
+
+// Real homers ----------------------------------------------------------
+function homerState(h) {
+  const p = byId[h.park], st = h.p / Math.pow(1 - 2.25577e-5 * p.el * FT, 5.25588) / 3386.389;
+  const s = { ...DEFAULTS, ev: h.ev, la: h.la, bats: h.b, ball: "2021", park: h.park, temp: h.t, hum: h.rh, baro: st, elev: p.el,
+    wind: Math.hypot(h.wo, h.wr), wdir: (Math.atan2(h.wr, h.wo) / D2R + 360) % 360, tv: String(h.d), sp: h.phi };
+  for (let k = 0; k < 8; k++) s.sp += 0.62 * (h.phi - PHYS.fly({ ...launch(s), dt: 0.03 }, airParams("2021")).landSpray);  // aim so it lands where the real one did
+  return s;
+}
+function buildHomers() {
+  let sum = 0, bias = 0;
+  $("homers").tBodies[0].innerHTML = HOMERS.map((h, i) => {
+    const s = homerState(h), p = byId[h.park], r = PHYS.fly(launch(s), airParams("2021")), d = givenHomer(r, p), m = Math.round(d) - h.d;
+    sum += Math.abs(d - h.d); bias += d - h.d;
+    const dt = new Date(h.date + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    return `<tr tabindex="0" data-i="${i}"><td>${h.n}<small>${h.tm === "SEA" ? "" : h.tm + ", "}${dt}, ${p.name}</small></td><td>${h.ev}</td><td>${h.la}°</td><td>${h.d}</td><td>${Math.round(d)}</td><td class="miss ${Math.abs(m) <= 10 ? "good" : "far"}">${m > 0 ? "+" : m < 0 ? "−" : ""}${Math.abs(m)}</td></tr>`;
+  }).join("");
+  $("realTxt").textContent = `Average miss: ${(sum / HOMERS.length).toFixed(1)} ft. Three of these were hit against Seattle, by Minnesota, Detroit and the Angels.`;
+}
+function loadHomer(i) {
+  const s = homerState(HOMERS[i]), keep = ["cam", "tab", "speed", "clearEach", "mute", "dots"];
+  for (const k of keep) s[k] = S[k];
+  if (s.park !== S.park) { trails = []; cur = null; }
+  S = s; best = 0; sync(); swing();
+  [...$("homers").tBodies[0].rows].forEach((r, k) => r.classList.toggle("on", k === i));
+  if (innerWidth <= 860) scrollTo({ top: 0, behavior: "smooth" });
+}
+
+// =====================================================================
+//  3D view
+// =====================================================================
+const cv = $("field"), cx = cv.getContext("2d"), bg = document.createElement("canvas"), bx = bg.getContext("2d");
+let W = 0, H = 0, DPR = 1, bgKey = "", cam = null;
+function setCam(c, t) {
+  const pk = byId[S.park], wide = W / Math.max(1, H), fit = clamp(1.5 / wide, 1, 2.1);
+  let pos, look, fov = 46, up = [0, 0, 1];
+  if (S.cam === "top") { const h = wide > 1.1 ? 590 : 600 * Math.max(1, 1.12 / wide), sx = wide > 1.1 ? -Math.min(95, 70 * wide) : 0, sy = wide > 1.1 ? 196 : 235; pos = [sx, sy, h]; look = [sx, sy + 0.1, 0]; up = [0, 1, 0]; fov = 46; }
+  else if (S.cam === "seat") {
+    const a = clamp(c ? c.r.landSpray : S.sp, -40, 40) * D2R, d = fenceDist(pk, a / D2R) + 55; pos = [d * Math.sin(a), d * Math.cos(a), 46 + wallHeight(pk, a / D2R)]; look = [0, 0, 28]; fov = 40 * Math.min(1.3, fit);
+  } else if (S.cam === "follow" && c && c.t > 0) {
+    const b = ballAt(c, Math.min(c.t, endTime(c))), a = Math.atan2(b[0], b[1]), k = clamp(c.t / 1.1, 0, 1), bk = 70 + 70 * k;
+    pos = [b[0] - bk * Math.sin(a), b[1] - bk * Math.cos(a) - 12, Math.max(9, b[2] * 0.93 + 14)]; look = [b[0] + 60 * Math.sin(a), b[1] + 60 * Math.cos(a), b[2] * 0.82]; fov = 58;
+  } else { pos = [0, -165, 78]; look = [0, 215, 34]; fov = 46 * Math.min(1.45, fit); }
+  const n = v => { const l = Math.hypot(...v); return v.map(x => x / l); }, x = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const f = n(look.map((v, i) => v - pos[i])), r = n(x(f, up)), u = x(r, f);
+  cam = { pos, f, r, u, k: H / 2 / Math.tan(fov * D2R / 2) };
+}
+const toCam = p => { const a = p[0] - cam.pos[0], b = p[1] - cam.pos[1], c = p[2] - cam.pos[2]; return [a * cam.r[0] + b * cam.r[1] + c * cam.r[2], a * cam.u[0] + b * cam.u[1] + c * cam.u[2], a * cam.f[0] + b * cam.f[1] + c * cam.f[2]]; };
+const scr = q => [W / 2 + q[0] / q[2] * cam.k, H / 2 - q[1] / q[2] * cam.k, q[2]];
+function pt(p) { const q = toCam(p); return q[2] > 1 ? scr(q) : null; }
+function poly(g, pts, close = true) {        // path clipped at the near plane
+  const q = pts.map(toCam), out = [], N = 1;
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i], b = q[(i + 1) % q.length];
+    if (a[2] > N) out.push(a);
+    if ((close || i < q.length - 1) && (a[2] > N) !== (b[2] > N)) { const t = (N - a[2]) / (b[2] - a[2]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, N + 1e-6]); }
+  }
+  if (out.length < 2) return false;
+  g.beginPath(); out.forEach((p, i) => { const s = scr(p); i ? g.lineTo(s[0], s[1]) : g.moveTo(s[0], s[1]); }); if (close) g.closePath(); return true;
+}
+const fill = (g, pts, col) => { if (poly(g, pts)) { g.fillStyle = col; g.fill(); } };
+const line = (g, pts, col, w) => { if (poly(g, pts, false)) { g.strokeStyle = col; g.lineWidth = w; g.stroke(); } };
+const polar = (d, a, z = 0) => [d * Math.sin(a * D2R), d * Math.cos(a * D2R), z];
+const crowdRng = rng(7), CROWD = Array.from({ length: 2600 }, () => [crowdRng(), crowdRng(), crowdRng()]);
+const CROWDCOL = ["#5f7f94", "#7fa1b3", "#2f8f86", "#c9d6dd", "#41607a", "#b98b4a"];
+
+function drawPark(g) {
+  const pk = byId[S.park];
+  const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "#050f1c"); sky.addColorStop(0.55, "#12324c"); sky.addColorStop(1, "#27506a");
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  fill(g, [[-2500, -900, -1], [2500, -900, -1], [2500, 4000, -1], [-2500, 4000, -1]], "#0a1c2a");
+  const arc = []; for (let a = -45; a <= 45; a += 2.5) arc.push(a);
+  const fence = arc.map(a => polar(fenceDist(pk, a), a));
+  const foulR = [[fence.at(-1)[0] + 14, fence.at(-1)[1] - 22, 0], [150, 78, 0], [62, -18, 0], [34, -54, 0]], foulL = foulR.map(p => [-p[0] * (Math.abs(p[0]) > 160 ? fenceDist(pk, -45) / fenceDist(pk, 45) : 1), p[1] > 100 ? fence[0][1] - 22 : p[1], 0]).reverse();
+  const bowl = [...fence, ...foulR, ...foulL];
+  // grass, mowing stripes, warning track, infield
+  g.save(); fill(g, bowl, "#9a6a43"); if (poly(g, bowl)) g.clip();
+  const grass = [...arc.map(a => polar(fenceDist(pk, a) - 15, a)), [fence.at(-1)[0] - 6, fence.at(-1)[1] - 26, 0], [132, 78, 0], [48, -14, 0], [24, -42, 0], [-24, -42, 0], [-48, -14, 0], [-132, 78, 0], [fence[0][0] + 6, fence[0][1] - 26, 0]];
+  fill(g, grass, "#2f7a45");
+  g.save(); if (poly(g, grass)) g.clip();
+  for (let i = -12; i < 14; i += 2) fill(g, [[i * 24, -60, 0], [i * 24 + 24, -60, 0], [i * 24 + 24, 460, 0], [i * 24, 460, 0]], "rgba(255,255,255,.055)");
+  g.restore();
+  const dirt = []; for (let a = -78; a <= 78; a += 6) dirt.push([95 * Math.sin(a * D2R), 60.5 + 95 * Math.cos(a * D2R), 0]);
+  const skin = [...dirt.filter(p => Math.abs(p[0]) <= p[1] + 6), [6, -6, 0], [-6, -6, 0]]; fill(g, skin.map(p => p), "#a4714a");
+  const sq = 90 / Math.SQRT2; fill(g, [[0, 9, 0], [sq - 9, sq, 0], [0, 2 * sq - 9, 0], [-sq + 9, sq, 0]], "#338349");
+  const circ = (x, y, r) => Array.from({ length: 24 }, (_, i) => [x + r * Math.cos(i * 15 * D2R), y + r * Math.sin(i * 15 * D2R), 0]);
+  fill(g, circ(0, 0, 13), "#a4714a"); fill(g, circ(0, 60.5, 9), "#a4714a");
+  for (const [x, y] of [[sq, sq], [0, 2 * sq], [-sq, sq]]) fill(g, circ(x, y, 1.5), "#fff");
+  fill(g, [[-0.8, 0.7, 0], [0.8, 0.7, 0], [0.8, 0, 0], [0, -0.8, 0], [-0.8, 0, 0]], "#fff");
+  for (const s of [-1, 1]) { const f = s < 0 ? fence[0] : fence.at(-1); line(g, [[0, 0, 0], f], "rgba(255,255,255,.85)", 1.4); }
+  g.restore();
+  // wall and seats: far pieces first, and only those facing the camera
+  const segs = [], walls = arc.map(a => ({ p: polar(fenceDist(pk, a), a), h: wallHeight(pk, a + 1), a }));
+  for (let i = 0; i < walls.length - 1; i++) segs.push({ a: walls[i].p, b: walls[i + 1].p, h: walls[i].h, wall: true, up: 46, back: 120, ang: walls[i].a });
+  const fl = [fence.at(-1), ...foulR, ...foulL, fence[0]];
+  for (let i = 0; i < fl.length - 1; i++) segs.push({ a: fl[i], b: fl[i + 1], h: 4, up: 62, back: 130 });
+  for (const s of segs) {
+    const mx = (s.a[0] + s.b[0]) / 2, my = (s.a[1] + s.b[1]) / 2; let nx = s.b[1] - s.a[1], ny = -(s.b[0] - s.a[0]); const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+    if (nx * mx + ny * (my - 130) < 0) { nx = -nx; ny = -ny; }          // outward normal
+    s.n = [nx, ny]; s.d = Math.hypot(mx - cam.pos[0], my - cam.pos[1]); s.face = (cam.pos[0] - mx) * nx + (cam.pos[1] - my) * ny < 0 || S.cam === "top";
+  }
+  segs.sort((a, b) => b.d - a.d);
+  let ci = 0;
+  for (const s of segs) {
+    if (!s.face) continue;
+    const o = (p, k, z) => { const v = Math.hypot(p[0], p[1] - 130) || 1; return [p[0] + p[0] / v * k, p[1] + (p[1] - 130) / v * k, z]; };
+    const a1 = [s.a[0], s.a[1], s.h], b1 = [s.b[0], s.b[1], s.h], a2 = o(s.a, s.back, s.h + s.up), b2 = o(s.b, s.back, s.h + s.up);
+    fill(g, [a1, b1, b2, a2], "#17364b");
+    const n = Math.min(150, Math.round(Math.hypot(s.a[0] - s.b[0], s.a[1] - s.b[1]) * 2.2));
+    for (let i = 0; i < n; i++) {
+      const [u, v, w] = CROWD[ci++ % CROWD.length], vv = Math.floor(v * 14 + 0.5) / 14, q = [0, 1, 2].map(k => (a1[k] * (1 - u) + b1[k] * u) * (1 - vv) + (a2[k] * (1 - u) + b2[k] * u) * vv), z = pt(q);
+      if (z) { const r = clamp(cam.k * 1.5 / z[2], 0.7, 5); g.fillStyle = CROWDCOL[Math.floor(w * CROWDCOL.length)]; g.globalAlpha = 0.75; g.fillRect(z[0] - r / 2, z[1] - r / 2, r, r); }
+    }
+    g.globalAlpha = 1;
+    fill(g, [s.a, s.b, b1, a1], s.wall ? "#0f5a50" : "#143a4e");
+    if (s.wall) line(g, [a1, b1], "#ffd34d", 1.6);
+  }
+  for (const a of [-45, 45]) { const p = polar(fenceDist(pk, a), a); line(g, [p, [p[0], p[1], 75]], "#ffd34d", 2); }
+  // distances
+  g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#fff";
+  for (const a of [-45, -22.5, 0, 22.5, 45]) {
+    const d = fenceDist(pk, a), top = S.cam === "top", z = pt(polar(top ? d - 26 : d - 1, clamp(a, -43.5, 43.5), top ? 0 : wallHeight(pk, a) / 2));
+    if (z && S.cam !== "seat") { g.font = `700 ${clamp(cam.k * 9 / z[2], 11, 26)}px Bahnschrift, "DIN Alternate", "Arial Narrow", sans-serif`; g.fillText(Math.round(d), z[0], z[1]); }
+  }
+}
+function pathTo(c, t) {                       // flight so far, in feet
+  const out = [], n = Math.min(c.r.path.length - 1, c.j.type === "wall" ? c.j.i - 1 : 1e9);
+  for (let i = 0; i <= n && c.r.path[i][0] <= t; i += 4) out.push(c.r.path[i].slice(1, 4).map(v => v / FT));
+  out.push(ballAt(c, t)); return out;
+}
+function draw() {
+  const c = cur;
+  setCam(c, 0);
+  const key = [S.cam, S.park, W, H, cam.pos.map(v => v.toFixed(1)), cam.f.map(v => v.toFixed(3))].join();
+  if (key !== bgKey) { bx.setTransform(DPR, 0, 0, DPR, 0, 0); drawPark(bx); bgKey = key; }
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(bg, 0, 0); cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  cx.lineJoin = cx.lineCap = "round";
+  for (const o of trails) if (o.s.park === S.park) {
+    line(cx, pathTo(o, endTime(o)), "rgba(190,220,235,.45)", 1.5);
+    const e = pt(polar(o.j.type === "wall" ? o.j.f : o.r.dist, o.r.landSpray)); if (e) { cx.fillStyle = "rgba(190,220,235,.8)"; cx.beginPath(); cx.arc(e[0], e[1], 2.5, 0, 7); cx.fill(); }
+  }
+  if (!c || !c.t) { aimLine(); return; }
+  if (S.dots && c.done) for (const [x, y, hr] of c.sc.pts) { const e = pt([x, y, 0]); if (e) { cx.fillStyle = hr ? "rgba(255,194,75,.75)" : "rgba(238,245,248,.6)"; cx.beginPath(); cx.arc(e[0], e[1], 2.2, 0, 7); cx.fill(); } }
+  const tr = pathTo(c, c.t);
+  line(cx, tr.map(p => [p[0], p[1], 0.05]), "rgba(0,0,0,.35)", 2.5);
+  line(cx, tr, "rgba(255,194,75,.28)", 7); line(cx, tr, "#ffc24b", 2.6);
+  const b = tr.at(-1), s = pt(b), g = pt([b[0], b[1], 0]);
+  if (g) { cx.fillStyle = "rgba(0,0,0,.45)"; cx.beginPath(); cx.ellipse(g[0], g[1], 5, 2, 0, 0, 7); cx.fill(); }
+  if (s) { cx.fillStyle = "#fff"; cx.shadowColor = "#fff"; cx.shadowBlur = 12; cx.beginPath(); cx.arc(s[0], s[1], clamp(cam.k * 0.5 / s[2], 3.5, 9), 0, 7); cx.fill(); cx.shadowBlur = 0; }
+}
+function aimLine() {
+  const e = Math.max(0, S.la) * D2R, a = S.sp, p = k => { const q = polar(k * Math.cos(e), a); return [q[0], q[1], 3 + k * Math.sin(e)]; };
+  cx.setLineDash([7, 7]); line(cx, [p(0), p(45), p(110)], "#ffc24b", 2.5); cx.setLineDash([]);
+}
+
+// Side view ------------------------------------------------------------
+const pv = $("profile"), px = pv.getContext("2d");
+function drawProfile() {
+  const w = pv.clientWidth, h = pv.clientHeight; if (!w) return;
+  px.setTransform(DPR, 0, 0, DPR, 0, 0); px.clearRect(0, 0, w, h);
+  const pk = byId[S.park], c = cur, a = c ? clamp(c.j.a ?? c.r.landSpray, -45, 45) : S.sp, F = fenceDist(pk, a), WH = wallHeight(pk, a);
+  const maxD = Math.max(F + 60, c ? c.r.dist + 30 : 0, 440), maxZ = Math.max(120, c ? c.r.apex + 15 : 0), L = 14, B = 20;
+  const k = Math.min((w - L * 2) / maxD, (h - B - 8) / maxZ), kx = (w - L * 2) / maxD, X = d => L + d * kx, Y = z => h - B - z * k;
+  px.font = "12px 'Segoe UI', system-ui, sans-serif"; px.textBaseline = "alphabetic"; px.textAlign = "center";
+  px.strokeStyle = "#234760"; px.lineWidth = 1; px.fillStyle = "#9bb6c6";
+  for (let d = 0; d <= maxD; d += 100) { px.beginPath(); px.moveTo(X(d), 4); px.lineTo(X(d), h - B); px.stroke(); px.fillText(d ? d + " ft" : "Home", Math.max(X(d), 24), h - 5); }
+  px.fillStyle = "#2f7a45"; px.fillRect(X(0), h - B, X(F) - X(0), 3);
+  px.fillStyle = "#ffd34d"; px.fillRect(X(F) - 1.5, Y(WH), 3, WH * k + 3);
+  if (!c || !c.t) return;
+  const path = (o, t) => { px.beginPath(); pathTo(o, t).forEach((p, i) => { const x = X(Math.hypot(p[0], p[1])), y = Y(p[2]); i ? px.lineTo(x, y) : px.moveTo(x, y); }); };
+  for (const o of trails) if (o.s.park === S.park) { path(o, endTime(o)); px.strokeStyle = "rgba(190,220,235,.35)"; px.lineWidth = 1.2; px.stroke(); }
+  if (c.j.type === "wall" && c.done) { px.setLineDash([4, 5]); px.beginPath(); c.r.path.slice(c.j.i).filter((_, i) => i % 4 === 0).forEach((p, i) => { const x = X(Math.hypot(p[1], p[2]) / FT), y = Y(p[3] / FT); i ? px.lineTo(x, y) : px.moveTo(x, y); }); px.strokeStyle = "rgba(255,194,75,.5)"; px.stroke(); px.setLineDash([]); }
+  path(c, c.t); px.strokeStyle = "#ffc24b"; px.lineWidth = 2.4; px.stroke();
+  const b = ballAt(c, c.t); px.fillStyle = "#fff"; px.beginPath(); px.arc(X(Math.hypot(b[0], b[1])), Y(b[2]), 4, 0, 7); px.fill();
+}
+function resize() {
+  DPR = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight;
+  for (const c of [cv, bg]) { c.width = W * DPR; c.height = H * DPR; }
+  pv.width = pv.clientWidth * DPR; pv.height = pv.clientHeight * DPR; bgKey = "";
+  $("sWin").textContent = `Window ${innerWidth} × ${innerHeight}`;
+  draw(); drawProfile();
+}
+
+// =====================================================================
+//  Sound (made in the browser, no files)
+// =====================================================================
+const sound = (() => {
+  let ac; const on = () => { if (S.mute) return null; try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch (e) { return null; } return ac; };
+  const noise = (a, len) => { const b = a.createBuffer(1, a.sampleRate * len, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = a.createBufferSource(); s.buffer = b; return s; };
+  return {
+    crack(ev) {
+      const a = on(); if (!a) return; const t = a.currentTime, n = noise(a, 0.12), f = a.createBiquadFilter(), g = a.createGain();
+      f.type = "bandpass"; f.frequency.value = 1100 + ev * 9; f.Q.value = 1.6; g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.11); n.connect(f).connect(g).connect(a.destination); n.start();
+    },
+    cheer() {
+      const a = on(); if (!a) return; const t = a.currentTime, n = noise(a, 3.6), f = a.createBiquadFilter(), g = a.createGain();
+      f.type = "bandpass"; f.frequency.setValueAtTime(600, t); f.frequency.linearRampToValueAtTime(1000, t + 0.8); f.Q.value = 0.7; g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.6); g.gain.exponentialRampToValueAtTime(0.001, t + 3.5); n.connect(f).connect(g).connect(a.destination); n.start();
+    }
+  };
+})();
+
+// =====================================================================
+//  Controls
+// =====================================================================
+const spTxt = a => { const b = Math.abs(a), s = a < 0 ? "left" : "right"; return b < 4 ? "Center field" : b > 45 ? `Foul, ${s} side` : `${b < 15 ? s[0].toUpperCase() + s.slice(1) + " of center" : b < 30 ? s[0].toUpperCase() + s.slice(1) + "-center" : b < 41 ? s[0].toUpperCase() + s.slice(1) + " field" : "Down the " + s + "-field line"} (${b.toFixed(0)}°)`; };
+const DIRS = ["Out to center", "Out to right-center", "Out to right", "Out to right", "Left to right", "In from left", "In from left", "In from left-center", "In from center", "In from right-center", "In from right", "In from right", "Right to left", "Out to left", "Out to left", "Out to left-center"];
+function sync() {
+  const pk = byId[S.park], set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+  set("ev", S.ev); set("evN", S.ev); set("la", S.la); set("laN", S.la); set("sp", S.sp); $("spTxt").textContent = spTxt(S.sp);
+  for (const b of $("bats").children) b.setAttribute("aria-pressed", b.dataset.v === S.bats);
+  set("ball", S.ball); set("tvD", S.tv);
+  const sp = spinNow(); $("autoSpin").checked = S.autoSpin; $("back").disabled = $("sideS").disabled = S.autoSpin;
+  $("back").value = sp.back; $("sideS").value = sp.side; $("backTxt").textContent = `${Math.round(sp.back)} rpm`; $("sideTxt").textContent = `${Math.abs(Math.round(sp.side))} rpm toward ${sp.side >= 0 ? "right" : "left"}`;
+  $("gyro").value = S.gyro; $("gyroTxt").textContent = `${S.gyro} rpm`; $("drag").value = S.drag; $("dragTxt").textContent = S.drag === 100 ? "Average" : `${Math.abs(S.drag - 100).toFixed(1)}% ${S.drag < 100 ? "less" : "more"} than average`;
+  $("h0").value = S.h0; $("h0Txt").textContent = `${(+S.h0).toFixed(1)} ft`;
+  set("park", S.park); $("parkTxt").textContent = `${pk.f[0]} / ${pk.f[4]} / ${pk.f[8]} ft`;
+  $("roofRow").hidden = pk.roof === 0; $("roof").checked = S.roof || pk.roof === 2; $("roof").disabled = pk.roof === 2;
+  $("temp").value = S.temp; $("tempTxt").textContent = `${Math.round(S.temp)}°F`; $("hum").value = S.hum; $("humTxt").textContent = `${Math.round(S.hum)}%`;
+  $("baro").value = S.baro; $("baroTxt").textContent = `${(+S.baro).toFixed(2)} inHg`; $("elev").value = S.elev; $("elevTxt").textContent = `${Math.round(S.elev).toLocaleString()} ft${S.elev === pk.el ? "" : ` (park is ${pk.el.toLocaleString()})`}`;
+  const calm = $("roof").checked; $("wind").value = S.wind; $("windTxt").textContent = calm ? "None, roof closed" : `${Math.round(S.wind)} mph`; $("wdir").value = S.wdir; $("wdirTxt").textContent = DIRS[Math.round(S.wdir / 22.5) % 16]; $("dirArrow").style.transform = `rotate(${S.wdir}deg)`;
+  $("wind").disabled = $("wdir").disabled = calm; $("shelter").checked = S.shelter;
+  $("shelterTxt").textContent = pk.roof === 2 ? "This park is indoors." : `In real games, about ${Math.round(pk.k * 100)}% of the reported wind's effect shows up at ${pk.name}. Turn this off to feel all of it.`;
+  $("speed").value = S.speed; $("clearEach").checked = S.clearEach; $("dots").checked = S.dots;
+  $("mute").setAttribute("aria-pressed", S.mute); $("mute").textContent = S.mute ? "Sound off" : "Sound on";
+  for (const b of $("views").children) b.setAttribute("aria-pressed", b.dataset.cam === S.cam);
+  for (const b of $("tabs").children) { const on = b.dataset.tab === S.tab; b.setAttribute("aria-selected", on); $("p-" + b.dataset.tab).hidden = !on; }
+}
+let pend = 0;
+function changed(aim = true) {               // a setting moved: refresh numbers now, heavier panels a moment later
+  sync(); save();
+  if (aim && !anim && cur) { if (cur.done && !S.clearEach) { trails.push(cur); if (trails.length > 12) trails.shift(); } cur = null; $("verdict").textContent = "Ready to swing"; $("verdict").className = ""; }
+  if (!anim) { draw(); drawProfile(); }
+  clearTimeout(pend); pend = setTimeout(() => { parkGrid(); tvCheck(); }, 60);
+}
+const bind = (id, key, num = true, ev = "input") => $(id).addEventListener(ev, e => { const v = num ? parseFloat(e.target.value) : e.target.value; if (num && !Number.isFinite(v)) return; S[key] = v; changed(); });
+bind("ev", "ev"); bind("la", "la"); bind("sp", "sp"); bind("back", "back"); bind("sideS", "side"); bind("gyro", "gyro"); bind("drag", "drag"); bind("h0", "h0");
+bind("temp", "temp"); bind("hum", "hum"); bind("baro", "baro"); bind("elev", "elev"); bind("wind", "wind"); bind("wdir", "wdir"); bind("ball", "ball", false, "change");
+for (const [id, k, a, b] of [["evN", "ev", 40, 125], ["laN", "la", -10, 85]]) {
+  $(id).addEventListener("input", e => { const v = parseFloat(e.target.value); if (Number.isFinite(v) && v >= a && v <= b) { S[k] = v; changed(); } });
+  $(id).addEventListener("blur", e => { const v = parseFloat(e.target.value); S[k] = Number.isFinite(v) ? clamp(v, a, b) : S[k]; e.target.value = S[k]; changed(false); });
+}
+$("tvD").addEventListener("input", e => { S.tv = e.target.value; save(); tvCheck(); });
+$("bats").addEventListener("click", e => { if (e.target.dataset.v) { S.bats = e.target.dataset.v; changed(); } });
+$("autoSpin").addEventListener("change", e => { const s = spinNow(); S.autoSpin = e.target.checked; if (!S.autoSpin) { S.back = Math.round(s.back); S.side = Math.round(s.side); } changed(); });
+$("roof").addEventListener("change", e => { S.roof = e.target.checked; if (S.roof) { S.temp = 72; S.hum = 50; } changed(); });
+$("shelter").addEventListener("change", e => { S.shelter = e.target.checked; changed(); });
+$("dots").addEventListener("change", e => { S.dots = e.target.checked; save(); if (!anim) draw(); });
+$("clearEach").addEventListener("change", e => { S.clearEach = e.target.checked; save(); });
+$("speed").addEventListener("change", e => { S.speed = e.target.value; save(); if (anim) anim.sp = +S.speed || 99; });
+function setPark(id) { if (id === S.park) return; anim = null; trails = []; cur = null; best = 0; S.park = id; S.elev = byId[id].el; S.roof = false; S.wind = 0; $("wxMsg").textContent = "Wind set to calm. Load the weather for this park, or set your own."; changed(false); $("verdict").textContent = "Ready to swing"; $("verdict").className = ""; }
+$("park").innerHTML = PARKS.map(p => `<option value="${p.id}">${p.team}: ${p.name}</option>`).join("");
+$("park").addEventListener("change", e => setPark(+e.target.value));
+$("parkGrid").addEventListener("click", e => { if (e.target.dataset.park) { setPark(+e.target.dataset.park); swing(); } });
+$("views").addEventListener("click", e => { if (e.target.dataset.cam) setView(e.target.dataset.cam); });
+function setView(v) { S.cam = v; sync(); save(); if (!anim) draw(); }
+$("tabs").addEventListener("click", e => { if (e.target.dataset.tab) { S.tab = e.target.dataset.tab; sync(); save(); } });
+$("swing").addEventListener("click", swing); $("replay").addEventListener("click", () => cur ? play() : swing());
+function clearAll() { trails = []; if (!anim) { cur = null; $("oDist").textContent = "0"; $("verdict").textContent = "Ready to swing"; $("verdict").className = ""; } best = 0; $("sMax").textContent = "Maximum distance = –"; draw(); drawProfile(); }
+$("clear").addEventListener("click", clearAll);
+function toggleMute() { S.mute = !S.mute; sync(); save(); } $("mute").addEventListener("click", toggleMute);
+const hz = $("homers").tBodies[0];
+hz.addEventListener("click", e => { const r = e.target.closest("tr"); if (r) loadHomer(+r.dataset.i); });
+hz.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { const r = e.target.closest("tr"); if (r) { e.preventDefault(); e.stopPropagation(); loadHomer(+r.dataset.i); } } });
+
+// Field: click = swing, drag = aim, double-click = location
+let drag = null, clickT = 0;
+cv.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY, la: S.la, sp: S.sp, moved: false }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointermove", e => {
+  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 7) return; drag.moved = true;
+  S.la = clamp(Math.round((drag.la - dy * 0.15) * 2) / 2, 0, 70); S.sp = clamp(Math.round((drag.sp + dx * 0.15) * 2) / 2, -50, 50); changed();
+});
+cv.addEventListener("pointerup", () => { const d = drag; drag = null; if (d && !d.moved) { clearTimeout(clickT); clickT = setTimeout(swing, 230); } });
+cv.addEventListener("pointercancel", () => { drag = null; });
+cv.addEventListener("dblclick", e => {
+  clearTimeout(clickT); const b = cv.getBoundingClientRect(), u = (e.clientX - b.left - W / 2) / cam.k, v = (H / 2 - (e.clientY - b.top)) / cam.k;
+  const d = [0, 1, 2].map(i => cam.f[i] + cam.r[i] * u + cam.u[i] * v), t = -cam.pos[2] / d[2];
+  if (!(d[2] < 0)) { $("sLoc").textContent = "Loc: sky"; return; }
+  const x = cam.pos[0] + d[0] * t, y = cam.pos[1] + d[1] * t; $("sLoc").textContent = `Loc: ${Math.hypot(x, y).toFixed(0)} ft from home, ${spTxt(Math.atan2(x, y) / D2R).toLowerCase()}`;
+});
+
+// Keyboard
+const helpOpen = () => !$("help").hidden; let back = null;
+function openHelp() { back = document.activeElement; $("help").hidden = false; $("helpX").focus(); } function closeHelp() { $("help").hidden = true; if (back) back.focus(); }
+$("helpBtn").addEventListener("click", openHelp); $("helpX").addEventListener("click", closeHelp); $("help").addEventListener("click", e => { if (e.target === $("help")) closeHelp(); });
+document.addEventListener("keydown", e => {
+  if (helpOpen()) { if (["Escape", "F1", "?"].includes(e.key)) { e.preventDefault(); closeHelp(); } return; }
+  if (e.key === "F1" || e.key === "?") { e.preventDefault(); openHelp(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target, typing = /^(INPUT|SELECT)$/.test(t.tagName);
+  if (e.key === "Enter" && t.tagName === "INPUT" && t.type !== "datetime-local") { e.preventDefault(); swing(); return; }
+  if (typing || (t.tagName === "BUTTON" || t.tagName === "SUMMARY") && (e.key === " " || e.key === "Enter")) return;
+  const k = e.key.toLowerCase(), step = (key, d, a, b) => { S[key] = clamp(Math.round((S[key] + d) * 10) / 10, a, b); changed(); };
+  const cams = ["tv", "follow", "seat", "top"];
+  const act = { " ": swing, enter: swing, arrowup: () => step("la", 1, 0, 70), arrowdown: () => step("la", -1, 0, 70), arrowleft: () => step("sp", -2, -50, 50), arrowright: () => step("sp", 2, -50, 50),
+    "+": () => step("ev", 1, 40, 125), "=": () => step("ev", 1, 40, 125), "-": () => step("ev", -1, 40, 125), c: () => setView(cams[(cams.indexOf(S.cam) + 1) % 4]), r: () => cur ? play() : swing(), x: clearAll, m: toggleMute }[k];
+  if (act) { e.preventDefault(); act(); }
+});
+
+// =====================================================================
+//  Real weather (Open-Meteo, free, no key)
+// =====================================================================
+let wxReq = 0;
+async function weather(when) {
+  const pk = byId[S.park], msg = $("wxMsg"), id = ++wxReq, v = "temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m";
+  const units = `latitude=${pk.lat}&longitude=${pk.lon}&timezone=auto&temperature_unit=fahrenheit&wind_speed_unit=mph`;
+  msg.textContent = "Getting the weather…";
+  try {
+    let w, label;
+    if (!when) {
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?${units}&current=${v}`); if (!r.ok) throw 0; w = (await r.json()).current; label = "Right now";
+    } else {
+      const day = when.slice(0, 10), old = Date.now() - Date.parse(day) > 60 * 864e5;
+      const r = await fetch(`https://${old ? "archive-api.open-meteo.com/v1/archive" : "api.open-meteo.com/v1/forecast"}?${units}&hourly=${v}&start_date=${day}&end_date=${day}`); if (!r.ok) throw 0;
+      const h = (await r.json()).hourly, i = Math.min(23, Math.round(+when.slice(11, 13) + when.slice(14, 16) / 60)); w = {}; for (const k in h) w[k] = h[k][i];
+      label = new Date(when).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+    }
+    if (id !== wxReq || pk.id !== S.park) return;
+    if (w.surface_pressure == null || w.temperature_2m == null) throw 0;
+    S.temp = Math.round(w.temperature_2m); S.hum = Math.round(w.relative_humidity_2m); S.elev = pk.el;
+    S.baro = w.surface_pressure * 100 / Math.pow(1 - 2.25577e-5 * pk.el * FT, 5.25588) / 3386.389; S.wind = Math.round(w.wind_speed_10m);
+    S.wdir = ((w.wind_direction_10m + 180 - pk.az) % 360 + 360) % 360; S.roof = false;
+    changed();
+    msg.textContent = `${label} at ${pk.name}: ${S.temp}°F, ${S.hum}% humidity, wind ${S.wind} mph (${$("wdirTxt").textContent.toLowerCase()}).${pk.roof === 1 ? " If the roof was closed, tick the box below." : ""}`;
+  } catch (e) { if (id === wxReq) msg.textContent = "Couldn't get the weather for that time. Check the date and your connection, or set it by hand."; }
+}
+$("wxNow").addEventListener("click", () => weather());
+$("wxThen").addEventListener("click", () => { const w = $("wxWhen").value; if (w) weather(w); else { $("wxMsg").textContent = "Pick the game's date and time first."; $("wxWhen").focus(); } });
+
+// =====================================================================
+//  Start
+// =====================================================================
+sync(); buildHomers(); parkGrid(); tvCheck();
+new ResizeObserver(resize).observe($("stage")); resize();
+</script>
+</body>
+</html>
