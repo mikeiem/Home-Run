@@ -670,10 +670,18 @@ function parkGrid() {
 function tvCheck() {
   const o = $("tvOut"), tv = parseFloat(S.tv);
   if (!tv) { o.textContent = "Type the announced distance to check the simulator against it."; return; }
-  const c = compute(), h = c.j.type !== "foul" ? givenHomer(c.r, c.park) : c.r.dist, miss = Math.round(h) - tv;
-  let lo = 0.5, hi = 1.6; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; PHYS.fly({ ...c.o, cdMul: c.o.cdMul * m, dt: 0.03 }, c.P).dist > tv ? lo = m : hi = m; }
-  const pc = Math.round((lo - 1) * 1000) / 10, near = Math.abs(pc) <= 4.5 ? "a normal difference between baseballs" : Math.abs(pc) <= 10 ? `more than usual, so spin or wind probably ${pc < 0 ? "helped it along" : "held it back"}` : "too much for the ball alone, so check the direction, park and weather";
-  o.innerHTML = `<span class="big ${Math.abs(miss) <= 10 ? "good" : "far"}">${Math.round(h)} ft</span> for a homer like this, ${miss === 0 ? "an exact match" : `${Math.abs(miss)} ft ${miss > 0 ? "long" : "short"}`}.<br>To go exactly ${tv} ft, this ball needed ${Math.abs(pc).toFixed(1)}% ${pc < 0 ? "less" : "more"} drag than average: ${near}.`;
+  const c = compute(), foul = c.j.type === "foul", hr = givenHomer(c.r, c.park), homer = !foul && hr - c.r.dist < 39.6;  // past that, it has no real chance of getting out
+  const h = homer ? hr : c.r.dist, miss = Math.round(h) - tv;
+  const dragFor = ft => { let lo = 0.5, hi = 1.6; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; PHYS.fly({ ...c.o, cdMul: c.o.cdMul * m, dt: 0.03 }, c.P).dist > ft ? lo = m : hi = m; } return lo; };
+  let more = "";
+  if (miss) {  // compare with the homer estimate shown, not with the average flight, so the two always agree
+    const pc = Math.round((dragFor(tv) / dragFor(h) - 1) * 1000) / 10, near = Math.abs(pc) <= 4.5 ? "a normal difference between baseballs" : Math.abs(pc) <= 10 ? `more than usual, so spin or wind probably ${pc < 0 ? "helped it along" : "held it back"}` : "too much for the ball alone, so check the direction, park and weather";
+    more = `<br>To go exactly ${tv} ft, it needed ${Math.abs(pc).toFixed(1)}% ${pc < 0 ? "less" : "more"} drag than that: ${near}.`;
+  }
+  if (foul) more += "<br>This swing lands foul.";
+  else if (!homer) more += `<br>This swing is well short of a home run at ${c.park.name}.`;
+  else if (c.j.type !== "hr") more += `<br>This swing usually stays in at ${c.park.name}, so ${Math.round(h)} ft assumes it got out.`;
+  o.innerHTML = `<span class="big ${Math.abs(miss) <= 10 ? "good" : "far"}">${Math.round(h)} ft</span> for ${homer ? "a homer like this" : "this swing"}, ${miss === 0 ? "an exact match" : `${Math.abs(miss)} ft ${miss > 0 ? "long" : "short"}`}.${more}`;
 }
 
 // Real homers ----------------------------------------------------------
