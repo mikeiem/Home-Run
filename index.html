@@ -90,6 +90,10 @@
   .parks button { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 6px 0; font-size: 13px; color: var(--muted); }
   .parks button.out { background: #4a3a10; border-color: #8a6a1d; color: #ffe2a3; font-weight: 600; }
   .parks button[aria-current="true"] { outline: 2px solid var(--text); outline-offset: -1px; }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+  .key span { display: inline-flex; align-items: center; gap: 6px; }
+  .key i { width: 16px; height: 12px; border-radius: 3px; border: 1px solid var(--line); background: var(--bg); }
+  .key .kOut { background: #4a3a10; border-color: #8a6a1d; } .key .kHere { border: 2px solid var(--text); }
   .bars { display: grid; grid-template-columns: auto 1fr 62px; gap: 5px 10px; align-items: center; font-size: 14px; }
   .bars .track { position: relative; height: 14px; background: linear-gradient(var(--line), var(--line)) 50% 0 / 1px 100% no-repeat; }
   .bars .track i { position: absolute; top: 1px; bottom: 1px; border-radius: 2px; }
@@ -192,6 +196,7 @@
       <output id="tvOut" class="soft">Type the announced distance to check the simulator against it.</output>
     </div>
     <h2 id="parksH">Out in how many parks?</h2>
+    <div class="key"><span><i class="kOut"></i>Home run</span><span><i></i>Stays in the park</span><span><i class="kHere"></i>Park you’re in</span></div>
     <div class="parks" id="parkGrid"></div>
     <p class="soft" style="margin-top:8px">Same swing in every park on a calm 72° day. Click one to go there.</p>
     <details>
@@ -667,7 +672,7 @@ function tvCheck() {
   if (!tv) { o.textContent = "Type the announced distance to check the simulator against it."; return; }
   const c = compute(), h = c.j.type !== "foul" ? givenHomer(c.r, c.park) : c.r.dist, miss = Math.round(h) - tv;
   let lo = 0.5, hi = 1.6; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; PHYS.fly({ ...c.o, cdMul: c.o.cdMul * m, dt: 0.03 }, c.P).dist > tv ? lo = m : hi = m; }
-  const pc = Math.round((lo - 1) * 1000) / 10, near = Math.abs(pc) <= 4.5 ? "a normal difference between baseballs" : Math.abs(pc) <= 10 ? "more than usual, so spin or wind probably helped" : "too much for the ball alone, so check the direction, park and weather";
+  const pc = Math.round((lo - 1) * 1000) / 10, near = Math.abs(pc) <= 4.5 ? "a normal difference between baseballs" : Math.abs(pc) <= 10 ? `more than usual, so spin or wind probably ${pc < 0 ? "helped it along" : "held it back"}` : "too much for the ball alone, so check the direction, park and weather";
   o.innerHTML = `<span class="big ${Math.abs(miss) <= 10 ? "good" : "far"}">${Math.round(h)} ft</span> for a homer like this, ${miss === 0 ? "an exact match" : `${Math.abs(miss)} ft ${miss > 0 ? "long" : "short"}`}.<br>To go exactly ${tv} ft, this ball needed ${Math.abs(pc).toFixed(1)}% ${pc < 0 ? "less" : "more"} drag than average: ${near}.`;
 }
 
