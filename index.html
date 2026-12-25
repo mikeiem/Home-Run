@@ -262,6 +262,7 @@
     <p id="realTxt"></p>
     <div style="overflow-x:auto"><table id="homers"><thead><tr><th>Batter</th><th>mph</th><th>angle</th><th>Real</th><th>Sim</th><th>Miss</th></tr></thead><tbody></tbody></table></div>
     <p class="soft" style="margin-top:8px">Click a row to replay it in its own park and weather. "Sim" knows the ball cleared the fence, as you would from the broadcast.</p>
+    <p class="soft">One correction: MLB’s recorded landing spot for Donovan Walton’s homer is about 2° foul, which can’t be right for a home run. It is moved here to 1° inside the foul line.</p>
     <h2>Tested on a full season</h2>
     <table><thead><tr><th>2,730 homers from 2026 it had not seen</th><th></th></tr></thead><tbody>
       <tr><td>Average miss</td><td>8.9 ft</td></tr>
@@ -454,6 +455,7 @@ const PARKS = [
   {"id":4,"ab":"CWS","team":"White Sox","name":"Rate Field","lat":41.83,"lon":-87.6342,"el":595,"az":127.0,"roof":0,"k":0.055,"f":[330,353,371,394,403,395,373,350,335],"w":[[-45,8]]},
   {"id":3313,"ab":"NYY","team":"Yankees","name":"Yankee Stadium","lat":40.8292,"lon":-73.9265,"el":55,"az":75.0,"roof":0,"k":0.066,"f":[318,362,384,410,413,394,357,340,314],"w":[[-45,8]]}
 ];
+// Walton: MLB lists the landing spot at 47.41 degrees, which is foul. It was a homer, so it is moved to 44, just inside the line.
 const HOMERS = [
   {"n":"Luis Torrens","date":"2021-07-23","tm":"SEA","park":680,"ev":102.9,"la":23,"d":339,"phi":43.39,"b":"R","t":74,"rh":50,"p":102110,"wo":-8,"wr":7},
   {"n":"Cal Raleigh","date":"2021-07-23","tm":"SEA","park":680,"ev":113.1,"la":25,"d":444,"phi":29.01,"b":"L","t":74,"rh":50,"p":102110,"wo":-8,"wr":7},
@@ -462,7 +464,7 @@ const HOMERS = [
   {"n":"Alex Kirilloff","date":"2021-06-14","tm":"MIN","park":680,"ev":105,"la":26,"d":421,"phi":-7.2,"b":"L","t":66,"rh":92,"p":101600,"wo":3.3,"wr":-3.8},
   {"n":"Robbie Grossman","date":"2021-06-09","tm":"DET","park":2394,"ev":103.7,"la":27,"d":389,"phi":25.31,"b":"L","t":84,"rh":93,"p":99630,"wo":-1.2,"wr":8.3},
   {"n":"Kyle Seager","date":"2021-06-09","tm":"SEA","park":2394,"ev":108.9,"la":36,"d":426,"phi":37.22,"b":"L","t":84,"rh":85,"p":99600,"wo":0.4,"wr":8.3},
-  {"n":"Donovan Walton","date":"2021-06-06","tm":"SEA","park":1,"ev":101.6,"la":23,"d":354,"phi":47.41,"b":"L","t":72,"rh":50,"p":100710,"wo":9.4,"wr":-2.1},
+  {"n":"Donovan Walton","date":"2021-06-06","tm":"SEA","park":1,"ev":101.6,"la":23,"d":354,"phi":44,"b":"L","t":72,"rh":50,"p":100710,"wo":9.4,"wr":-2.1},
   {"n":"Taylor Ward","date":"2021-06-05","tm":"LAA","park":1,"ev":106.8,"la":25,"d":424,"phi":-10.5,"b":"R","t":71,"rh":77,"p":100710,"wo":5.4,"wr":-3},
   {"n":"Taylor Trammell","date":"2021-06-01","tm":"SEA","park":680,"ev":104.3,"la":27,"d":426,"phi":17.9,"b":"L","t":80,"rh":61,"p":101040,"wo":-6.4,"wr":5.8},
   {"n":"Kyle Seager","date":"2021-06-03","tm":"SEA","park":1,"ev":107.5,"la":28,"d":414,"phi":42.4,"b":"L","t":69,"rh":80,"p":100800,"wo":6.2,"wr":-4.3}
